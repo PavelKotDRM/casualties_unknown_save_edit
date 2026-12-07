@@ -7,7 +7,7 @@ repository = "https://github.com/PavelKotDRM/casualties_unknown_save_edit"
 
 [dependencies]
 chrono = "0.4"
-dotscope = { version = "0.9.1", default-features = false }
+dotscope = { version = "0.10.0", default-features = false }
 dirs = "7"
 eframe = "0.37"
 egui = "0.37"
