@@ -24,18 +24,36 @@ pub fn decode(bytes: &[u8]) -> Result<(Value, SaveFormat), SaveError> {
     };
     let text = text.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&text);
     let value = serde_json::from_slice(text).map_err(SaveError::Json)?;
-    validate(&value)?;
+    validate_structure(&value)?;
     Ok((value, format))
 }
 
 /// A format check only; unfamiliar fields and game versions are preserved.
 pub fn validate(value: &Value) -> Result<(), SaveError> {
+    validate_structure(value)?;
+    super::inspect::check_types(value)
+}
+
+fn validate_structure(value: &Value) -> Result<(), SaveError> {
     let object = value
         .as_object()
         .ok_or_else(|| SaveError::NotASave("the root is not a JSON object".into()))?;
-    for key in ["body", "limbs", "items"] {
-        if !object.contains_key(key) {
-            return Err(SaveError::NotASave(format!("missing \"{key}\" section")));
+    if !object.get("body").is_some_and(Value::is_object) {
+        return Err(SaveError::NotASave("expected a \"body\" object".into()));
+    }
+    for (key, components) in [("limbs", "limbComponents"), ("items", "itemComponents")] {
+        let array = object
+            .get(key)
+            .and_then(Value::as_array)
+            .ok_or_else(|| SaveError::NotASave(format!("expected a \"{key}\" array")))?;
+        if let Some(values) = object.get(components)
+            && !values
+                .as_array()
+                .is_some_and(|values| values.len() == array.len())
+        {
+            return Err(SaveError::NotASave(format!(
+                "\"{components}\" must have one entry per element of \"{key}\""
+            )));
         }
     }
     Ok(())

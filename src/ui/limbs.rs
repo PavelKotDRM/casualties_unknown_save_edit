@@ -176,7 +176,7 @@ fn protection_panel(
     egui::CollapsingHeader::new(names.text("Body protection"))
         .default_open(true)
         .show(ui, |ui| {
-            let result = model::calculate_protection(data, stats, crate::game_data::runtime::metadata());
+            let result = model::calculate_protection(data, stats, &crate::game_data::runtime::metadata());
             let protection = match result {
                 Ok(protection) => protection,
                 Err(error) => {
@@ -188,7 +188,7 @@ fn protection_panel(
             ui.label(names.text("Armor is a damage divisor, not a separate resistance for each damage type. Only effects that use armor are reduced."));
             ui.label(format!("{}: {}", names.text("Whole-body clothing insulation"), super::fmt_num(f64::from(protection.clothing_insulation))));
             ui.weak(names.text("Insulation is global in the game, not calculated per limb. Other factors also affect total insulation."));
-            match model::calculate_insulation(data, protection.clothing_insulation, crate::game_data::runtime::metadata()) {
+            match model::calculate_insulation(data, protection.clothing_insulation, &crate::game_data::runtime::metadata()) {
                 Ok([awake, sleeping]) => {
                     ui.label(format!("{}: {}%", names.text("Total insulation without sleeping bag"), super::fmt_num(f64::from(awake * 100.0))));
                     ui.label(format!("{}: {}%", names.text("Total insulation with sleeping bag"), super::fmt_num(f64::from(sleeping * 100.0))));
@@ -273,7 +273,7 @@ fn limb_editor(ui: &mut Ui, data: &mut Value, names: Names, state: &mut LimbsSta
     super::card(ui, |ui| {
         ui.set_width(ui.available_width());
         for spec in schema::LIMB_FIELDS {
-            changed |= field_row(ui, spec, limb, 240.0, names);
+            changed |= field_row(ui, &spec, limb, 240.0, names);
         }
     });
     if let Some(Value::Object(p)) = limb.get_mut("prostheticInfo") {
@@ -348,7 +348,7 @@ fn limb_table(ui: &mut Ui, data: &Value, names: Names, state: &mut LimbsState) {
                             let v = obj.and_then(|o| get_f64(o, key));
                             match (schema::limb_field(key), v) {
                                 (Some(spec), Some(v)) => {
-                                    super::mini_gauge(ui, spec, v, 60.0, names);
+                                    super::mini_gauge(ui, &spec, v, 60.0, names);
                                 }
                                 _ => {
                                     ui.weak("—");

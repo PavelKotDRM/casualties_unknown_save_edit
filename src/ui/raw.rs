@@ -309,20 +309,26 @@ pub fn show(
     let mut changed = false;
     state.open_override = None;
     ui.horizontal(|ui| {
-        ui.selectable_value(
-            &mut state.text_mode,
-            false,
-            format!("🌳 {}", language.text("Tree")),
-        );
         if ui
-            .selectable_value(
-                &mut state.text_mode,
-                true,
-                format!("📝 {}", language.text("Text")),
+            .add_enabled(
+                !state.text_dirty,
+                egui::Button::selectable(!state.text_mode, format!("🌳 {}", language.text("Tree"))),
+            )
+            .on_disabled_hover_text(
+                language
+                    .text("Apply or revert the unapplied raw text changes first.")
+                    .to_string(),
             )
             .clicked()
-            || (state.text_mode && !state.text_dirty && state.text.is_empty())
         {
+            state.text_mode = false;
+        }
+        ui.selectable_value(
+            &mut state.text_mode,
+            true,
+            format!("📝 {}", language.text("Text")),
+        );
+        if state.text_mode && !state.text_dirty && state.text.is_empty() {
             state.text = crate::save::to_pretty_json(data);
             state.text_dirty = false;
             state.text_error = None;

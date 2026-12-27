@@ -175,6 +175,19 @@ pub fn show(ui: &mut Ui, data: &mut Value, names: Names) -> bool {
 
             section_heading(ui, names, "⚙", "Run settings");
             if let Some(Value::Array(settings)) = root.get_mut("runSettings") {
+                let missing = crate::save::missing_run_settings(settings);
+                if !missing.is_empty()
+                    && ui
+                        .button(
+                            names
+                                .text("Add missing settings with game defaults ({count})")
+                                .replace("{count}", &missing.len().to_string()),
+                        )
+                        .clicked()
+                {
+                    settings.extend(missing);
+                    changed = true;
+                }
                 changed |= run_settings(ui, settings, names);
             } else {
                 ui.weak(names.text("No run settings in this save.").to_string());
@@ -193,6 +206,19 @@ pub fn show(ui: &mut Ui, data: &mut Value, names: Names) -> bool {
                 .and_then(|r| r.get_mut("saved"))
             {
                 ui.add_space(6.0);
+                let additions = crate::save::recipe_defaults_from(saved.len());
+                if additions.len() > 0
+                    && ui
+                        .button(
+                            names
+                                .text("Add missing recipes ({count})")
+                                .replace("{count}", &additions.len().to_string()),
+                        )
+                        .clicked()
+                {
+                    saved.extend(additions);
+                    changed = true;
+                }
                 changed |= recipes(ui, saved, names);
             }
         });
@@ -205,9 +231,10 @@ fn setting_editor(ui: &mut Ui, id: &str, slot: &mut Value, names: Names) -> bool
     };
     match def.kind {
         RunSettingKind::Bool => {
-            let mut b = slot
-                .as_bool()
-                .unwrap_or_else(|| slot.as_str() == Some("True"));
+            let mut b = slot.as_bool().unwrap_or_else(|| {
+                slot.as_str()
+                    .is_some_and(|text| text.eq_ignore_ascii_case("true"))
+            });
             let changed = ui.checkbox(&mut b, "").changed();
             if changed {
                 *slot = Value::Bool(b);
@@ -215,7 +242,13 @@ fn setting_editor(ui: &mut Ui, id: &str, slot: &mut Value, names: Names) -> bool
             changed
         }
         RunSettingKind::Float { min, max, whole } => {
-            let mut v = slot.as_f64().unwrap_or(0.0);
+            let Some(mut v) = slot
+                .as_f64()
+                .or_else(|| slot.as_str()?.parse().ok())
+                .filter(|v| v.is_finite())
+            else {
+                return super::raw::leaf_editor(ui, slot);
+            };
             let mut slider = egui::Slider::new(&mut v, min as f64..=max as f64)
                 .clamping(egui::SliderClamping::Never)
                 .suffix(def.postfix);
@@ -231,17 +264,15 @@ fn setting_editor(ui: &mut Ui, id: &str, slot: &mut Value, names: Names) -> bool
             }
             changed
         }
-        RunSettingKind::Dropdown(_) => {
-            let current = slot.as_i64().unwrap_or(0);
-            let mut value = current;
-            let count = match def.kind {
-                RunSettingKind::Dropdown(o) => o.len(),
-                _ => 0,
+        RunSettingKind::Dropdown(options) => {
+            let Some(current) = slot.as_i64().or_else(|| slot.as_str()?.parse().ok()) else {
+                return super::raw::leaf_editor(ui, slot);
             };
+            let mut value = current;
             egui::ComboBox::from_id_salt(("runset", id))
                 .selected_text(names.text(&names.run_setting_option(id, value as usize)))
                 .show_ui(ui, |ui| {
-                    for i in 0..count {
+                    for i in 0..options.len() {
                         ui.selectable_value(
                             &mut value,
                             i as i64,

@@ -30,13 +30,6 @@ pub(super) struct Reader<'a> {
 
 impl<'a> Reader<'a> {
     pub(super) fn new(assembly: &'a CilObject) -> Self {
-        let mut fields = HashMap::new();
-        for entry in assembly.types().iter() {
-            let ty = entry.value();
-            for field in ty.fields() {
-                fields.insert(field.token.value(), (ty.name.clone(), field.name.clone()));
-            }
-        }
         let metadata_reader = super::super::metadata::Reader::new(assembly);
         let defaults = super::super::metadata::constructor_defaults(&metadata_reader, "LiquidType");
         let liquid_injection_sickness = defaults
@@ -45,7 +38,7 @@ impl<'a> Reader<'a> {
             .map(|value| value as f32);
         Self {
             assembly,
-            fields,
+            fields: metadata_reader.fields,
             liquid_injection_sickness,
         }
     }
@@ -78,9 +71,9 @@ impl<'a> Reader<'a> {
                     .declaring_type
                     .get()
                     .and_then(|r| r.upgrade())
-                    .map(|t| t.name.clone())
+                    .map(|t| t.name.to_string())
                     .unwrap_or_default();
-                Some(from_sig(owner, method.name.clone(), &method.signature))
+                Some(from_sig(owner, method.name.to_string(), &method.signature))
             }
             0x0a => {
                 let entry = self.assembly.refs_members().get(&token)?;
@@ -89,7 +82,7 @@ impl<'a> Reader<'a> {
                     return None;
                 };
                 let owner = member.declaredby.name().unwrap_or_default();
-                Some(from_sig(owner, member.name.clone(), sig))
+                Some(from_sig(owner.to_string(), member.name.to_string(), sig))
             }
             0x2b => {
                 let entry = self.assembly.method_specs().get(&token)?;

@@ -3,13 +3,19 @@ use super::*;
 impl EditorApp {
     pub(in crate::app) fn central(&mut self, ui: &mut Ui) {
         let game_ready = self.game_ready();
+        if !game_ready && self.loading.is_some() && self.tab != Tab::Raw {
+            ui.centered_and_justified(|ui| {
+                ui.spinner();
+            });
+            return;
+        }
         if !game_ready {
             self.tab = Tab::Raw;
         }
         let pack = self.selected_interface_pack();
         let language =
             InterfaceLanguage::from_code(Some(&self.config.interface_language), pack.as_deref());
-        if !game_ready {
+        if !game_ready && self.loading.is_none() {
             ui.colored_label(
                 colors::WARN,
                 language
@@ -17,11 +23,25 @@ impl EditorApp {
                     .into_owned(),
             );
         }
+        let achievement_language = self.achievement_language();
+        if self.viewing_backup() {
+            ui.horizontal_wrapped(|ui| {
+                ui.colored_label(colors::WARN, language.text("Read-only backup").into_owned());
+                if ui
+                    .button(language.text("Edit a separate copy…").into_owned())
+                    .clicked()
+                {
+                    self.save_as();
+                }
+            });
+            if self.viewing_backup() {
+                ui.disable();
+            }
+        }
         let names = Names {
             locale: self.locale.as_ref(),
             interface_language: language,
         };
-        let achievement_language = self.achievement_language();
         let Some(file) = self.save.as_mut() else {
             return;
         };

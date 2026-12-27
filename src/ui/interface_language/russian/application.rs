@@ -27,6 +27,24 @@ pub(super) fn translate(source: &str) -> Option<&'static str> {
         "Paradise" => Some("Рай"),
         "Desolate" => Some("Безлюдный"),
         "Open game save" => Some("Открыть сохранение игры"),
+        "Save slots" => Some("Слоты сохранений"),
+        "Save slots…" => Some("Слоты сохранений…"),
+        "No saved runs found." => Some("Сохранённых забегов пока нет."),
+        "Cannot read save" => Some("Не удалось прочитать сохранение"),
+        "File missing" => Some("Файл отсутствует"),
+        "The game removes a slot when loading it. This file is missing. Saving will recreate it." => {
+            Some(
+                "Файл исчез с диска. Игра удаляет слот при загрузке забега. При сохранении файл будет создан заново.",
+            )
+        }
+        "Apply or revert the unapplied raw text changes first." => {
+            Some("Сначала примените или отмените правки на вкладке «Исходный JSON».")
+        }
+        "Raw JSON has unapplied changes. Cancel to apply them or discard all unsaved changes." => {
+            Some(
+                "Правки исходного JSON ещё не применены. Выберите «Отмена», чтобы вернуться к ним, или «Не сохранять», чтобы отбросить все правки.",
+            )
+        }
         "Open…" => Some("Открыть…"),
         "Reload from disk" => Some("Перезагрузить с диска"),
         "Save" => Some("Сохранить"),
@@ -67,6 +85,7 @@ pub(super) fn translate(source: &str) -> Option<&'static str> {
         "Layer modifier chance" => Some("Шанс модификатора этажа"),
         "Time between earthquakes" => Some("Интервал между землетрясениями"),
         "Temperature offset" => Some("Смещение температуры"),
+        "Layer 5 major threat count" => Some("Число основных угроз на 5-м слое"),
         "Allow layer-end movement" => Some("Разрешить перемещение в конце этажа"),
         "Starting supplies" => Some("Начальные припасы"),
         "XP gain" => Some("Получение опыта"),
@@ -141,6 +160,10 @@ pub(super) fn translate(source: &str) -> Option<&'static str> {
             Some("⚠ Для сохранений с читами достижения отключены.")
         }
         "No run settings in this save." => Some("В этом сохранении нет настроек забега."),
+        "Add missing settings with game defaults ({count})" => {
+            Some("Добавить недостающие настройки со значениями по умолчанию ({count})")
+        }
+        "Add missing recipes ({count})" => Some("Добавить недостающие рецепты ({count})"),
         "No body data." => Some("Нет данных о теле."),
         "No `body.skills` in this save." => Some("В сохранении отсутствуют `body.skills`."),
         "This save has no `body` object." => Some("В сохранении отсутствует объект `body`."),
@@ -174,11 +197,9 @@ pub(super) fn translate(source: &str) -> Option<&'static str> {
         "Current file" => Some("Текущий файл"),
         "modified" => Some("изменён"),
         "saved" => Some("сохранён"),
-        "The game writes save.sv on \"Save & Quit\" and deletes it when the run is loaded again." => {
-            Some(
-                "Игра создаёт save.sv при выборе «Сохранить и выйти» и удаляет файл при загрузке забега.",
-            )
-        }
+        "Save & Quit creates a new .sv file. Loading a run removes only its slot." => Some(
+            "При выборе «Сохранить и выйти» игра создаёт новый файл .sv. Загрузка забега удаляет только его слот.",
+        ),
         "Cannot determine the save folder." => Some("Не удалось определить папку сохранений."),
         "A timestamped backup is created in SaveEditorBackups every time a save is opened." => {
             Some("При каждом открытии сохранения создаётся резервная копия в SaveEditorBackups.")

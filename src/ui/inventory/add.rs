@@ -77,7 +77,7 @@ pub(super) fn add_window(
             });
             ui.separator();
             let needle = state.add_search.to_lowercase();
-            let mut list: Vec<(&catalog::ItemDef, String)> = catalog::ITEMS
+            let mut list: Vec<(catalog::ItemDef, String)> = catalog::ITEMS
                 .iter()
                 .filter(|d| state.add_category.is_empty() || d.group == state.add_category)
                 .map(|d| (d, names.item(d.id)))

@@ -1,8 +1,7 @@
 //! Entry point of the Casualties Unknown save editor.
 //!
-//! Usage: `cu_save_editor [path-to-save]`. Without an argument the game's
-//! save (`save.sv` in [`cu_save_editor::platform::save_dir`]) is opened if it
-//! exists.
+//! Usage: `cu_save_editor [path-to-save]`. Without an argument a single save
+//! opens automatically. Multiple runs are shown in the slot picker.
 //! `--export-interface-language <path>` writes an editable interface language pack.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]

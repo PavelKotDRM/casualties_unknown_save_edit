@@ -11,8 +11,10 @@ mod backups;
 mod config;
 mod files;
 mod history;
+mod loading;
 #[path = "app/diagnostics.rs"]
 mod report_actions;
+mod tools;
 mod view;
 use config::Config;
 use serde_json::Value;
@@ -159,11 +161,14 @@ fn add_fallback_font(ctx: &egui::Context, name: &str, kind: platform::FallbackFo
 
 /// The save editor application.
 pub struct EditorApp {
+    tools: tools::Tools,
     save: Option<SaveFile>,
+    slots: save::SaveSlots,
+    slot_picker_open: bool,
     /// Document as it is on disk (for the "modified" indicator).
     clean: Value,
     /// Last state pushed to the undo history.
-    history: history::UndoStack<Value>,
+    history: history::UndoStack,
     tab: Tab,
     status: Option<(String, Level, Instant)>,
     last_backup: Option<PathBuf>,
@@ -192,6 +197,7 @@ pub struct EditorApp {
     /// When external data was last checked ([`Self::refresh_external`]).
     last_refresh: Instant,
     /// Fingerprint of the game files ([`GameInfo::stamp`]).
+    loading: Option<loading::Load>,
     game_stamp: Vec<Option<SystemTime>>,
     /// Hash of the open save's file as last seen on disk (`None` inside:
     /// the file was missing), so each change is reported once.
@@ -211,7 +217,8 @@ pub struct EditorApp {
 }
 
 impl EditorApp {
-    /// Creates the app and opens the default save if it exists.
+    /// Opens an explicit file or the only save slot. Multiple slots are
+    /// presented on the welcome screen without opening any of them.
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
         cc.egui_ctx.global_style_mut(|style| {
             style.spacing.item_spacing = egui::vec2(8.0, 5.0);
@@ -219,7 +226,10 @@ impl EditorApp {
         });
         let (config, spoiler_error) = Config::load();
         let mut app = Self {
+            tools: Default::default(),
             save: None,
+            slots: Default::default(),
+            slot_picker_open: false,
             clean: Value::Null,
             history: history::UndoStack::new(Value::Null),
             tab: Tab::Overview,
@@ -248,6 +258,7 @@ impl EditorApp {
             achievements_stamp: None,
             achievements_ui: Default::default(),
             last_refresh: Instant::now(),
+            loading: None,
             game_stamp: Vec::new(),
             disk_seen: None,
             wiki: Default::default(),
@@ -262,21 +273,10 @@ impl EditorApp {
         };
         add_fallback_font(&cc.egui_ctx, "symbols", platform::FallbackFont::Symbols);
         app.init_game_data();
-        let startup = std::env::args_os()
-            .nth(1)
-            .map(PathBuf::from)
-            .or_else(save::default_save_path);
-        match startup {
-            Some(path) if path.exists() => app.open(&path),
-            Some(path) => app.set_status(
-                format!(
-                    "No save found at {} — start a run and use Save & Quit, or open a file.",
-                    path.display()
-                ),
-                Level::Info,
-            ),
-            None => {}
-        }
+        app.open_startup(
+            std::env::args_os().nth(1).map(PathBuf::from),
+            save::default_save_dir(),
+        );
         app.reload_interface_packs();
         app.refresh_achievements();
         if app.crash.is_some() && app.status.as_ref().is_none_or(|s| s.1 != Level::Error) {
@@ -286,7 +286,7 @@ impl EditorApp {
             );
         }
         if let Some(error) = spoiler_error {
-            app.error("Could not read spoiler settings", error);
+            app.error("Could not read editor settings", error);
         }
         app
     }
@@ -317,38 +317,28 @@ impl EditorApp {
     /// backup list and the open save on disk.
     fn refresh_external(&mut self) {
         self.last_refresh = Instant::now();
+        if self.save.is_none() || self.slot_picker_open {
+            if self.slots.directory.is_some() {
+                self.slots.refresh();
+            } else {
+                self.refresh_slots();
+            }
+        }
         self.refresh_progress();
         self.refresh_achievements();
-        if let Some(dir) = self.config.game_dir.clone() {
-            let stamp = GameInfo::stamp(&dir);
-            if stamp != self.game_stamp {
-                let first = self.game_stamp.is_empty();
-                self.game_stamp = stamp;
-                let new = GameInfo::read(&dir);
-                if !first {
-                    match self.set_game_dir(Some(dir)) {
-                        Ok(()) => self.set_status(
-                            format!(
-                                "The game was updated (version {}) — game data reloaded",
-                                new.version.as_deref().unwrap_or("?")
-                            ),
-                            Level::Info,
-                        ),
-                        Err(error) => self.error("Could not sync game data", error),
-                    }
-                } else if let Some(dir) =
-                    locale::detect_game_dir(save::default_save_dir().as_deref())
-                    && let Err(error) = self.set_game_dir(Some(dir))
-                {
-                    self.error("Could not sync game data", error);
-                }
-            }
+        if self.loading.is_none()
+            && let Some(dir) = self.config.game_dir.clone()
+            && GameInfo::stamp(&dir) != self.game_stamp
+        {
+            self.start_loading(dir);
         }
         if self.backups.open {
             let target = self.backups.target().map(Path::to_path_buf);
             self.backups.refresh_if_changed(target);
         }
-        self.check_open_save();
+        if self.tools.conflict.is_none() {
+            self.check_open_save();
+        }
     }
 
     /// Notices when the game (or anything else) changed or removed the open
@@ -359,29 +349,53 @@ impl EditorApp {
             return;
         };
         let path = file.path.clone();
-        let bytes = std::fs::read(&path).ok();
+        let bytes = match std::fs::read(&path) {
+            Ok(bytes) => Some(bytes),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+            Err(error) => {
+                self.error("Cannot check the open save", error);
+                return;
+            }
+        };
         let seen = bytes.as_deref().map(hash_bytes);
         if self.disk_seen == Some(seen) {
             return;
         }
         self.disk_seen = Some(seen);
         match bytes {
-            None => self.set_status(
-                "The save file is no longer on disk (the game deletes save.sv when it loads the run); saving writes it again",
-                Level::Info,
-            ),
-            Some(bytes) if bytes == file.disk_bytes => {}
-            Some(_) if !self.is_dirty() => {
-                self.load(&path, false);
+            None => {
+                let pack = self.selected_interface_pack();
+                let language = InterfaceLanguage::from_code(
+                    Some(&self.config.interface_language),
+                    pack.as_deref(),
+                );
                 self.set_status(
-                    format!("{} changed on disk and was reloaded", path.display()),
+                    language.text("The game removes a slot when loading it. This file is missing. Saving will recreate it.").into_owned(),
                     Level::Info,
                 );
             }
-            Some(_) => self.set_status(
-                "The save changed on disk (did the game save?) — File → Reload from disk loads it; saving keeps your edits and backs the disk version up",
-                Level::Error,
-            ),
+            Some(bytes) if bytes == file.disk_bytes => {}
+            Some(_) if !self.is_dirty() => {
+                if self.load(&path, false) {
+                    self.set_status(
+                        format!("{} changed on disk and was reloaded", path.display()),
+                        Level::Info,
+                    );
+                }
+            }
+            Some(_) => {
+                let pack = self.selected_interface_pack();
+                let language = InterfaceLanguage::from_code(
+                    Some(&self.config.interface_language),
+                    pack.as_deref(),
+                );
+                self.set_status(
+                    language
+                        .text("The file changed on disk. Save to choose which version to keep.")
+                        .into_owned(),
+                    Level::Error,
+                );
+            }
         }
     }
 
@@ -452,47 +466,12 @@ impl EditorApp {
             .clone()
             .filter(|d| locale::is_game_dir(d))
             .or_else(|| locale::detect_game_dir(save::default_save_dir().as_deref()));
-        if let Err(error) = self.set_game_dir(dir) {
-            self.error("Could not sync game data", error);
-        }
-    }
-
-    fn set_game_dir(&mut self, dir: Option<PathBuf>) -> Result<(), String> {
-        self.languages = dir
-            .as_deref()
-            .map(locale::list_languages)
-            .unwrap_or_default();
-        let data = dir.as_deref().map(game_data::load_game_data).transpose();
-        if dir.is_none() || data.is_err() {
+        if let Some(dir) = dir {
+            self.start_loading(dir);
+        } else {
             game_data::runtime::clear();
+            self.config.game_dir = None;
         }
-        let data = data.map(Option::unwrap_or_default);
-        let error = data.as_ref().err().cloned();
-        let data = data.unwrap_or_default();
-        if error.is_some() || dir.is_none() {
-            game_data::runtime::clear();
-        }
-        self.item_stats = data.items;
-        self.item_effects = data.effects;
-        self.crafting = data.crafting;
-        self.crafting_icons = data.crafting_icons;
-        self.crafting_icons_error = data.crafting_icons_error;
-        self.drop_sources = data.drop_sources;
-        self.game_info = dir.as_deref().map(GameInfo::read);
-        self.config.game_dir = dir;
-        let wanted = self.config.language.clone().unwrap_or_else(|| "EN".into());
-        let lang = self
-            .languages
-            .iter()
-            .find(|l| l.code == wanted)
-            .or_else(|| self.languages.iter().find(|l| l.code == "EN"))
-            .or(self.languages.first())
-            .cloned();
-        self.set_language(lang);
-        self.item_sync_error = error.clone();
-        self.wiki.invalidate();
-        self.refresh_progress();
-        error.map_or(Ok(()), Err)
     }
 
     fn set_language(&mut self, lang: Option<LanguageFile>) {
@@ -541,10 +520,13 @@ impl EditorApp {
     // ----- UI ---------------------------------------------------------
 
     fn shortcuts(&mut self, ctx: &egui::Context) {
+        if self.tools.conflict.is_some() || self.pending.is_some() {
+            return;
+        }
         let text_focused = ctx.memory(|m| m.focused().is_some());
         if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::F5)) {
-            self.refresh_external();
             self.set_status("Data refreshed", Level::Success);
+            self.refresh_external();
         }
         if ctx.input_mut(|i| i.consume_shortcut(&CTRL_S)) && self.save.is_some() {
             self.save();
@@ -571,9 +553,13 @@ impl eframe::App for EditorApp {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         if ctx.input(|i| i.viewport().close_requested()) && self.is_dirty() && !self.allow_close {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-            self.pending = Some(Pending::Close);
+            // Finish the active conflict dialog before showing another modal.
+            if self.tools.conflict.is_none() {
+                self.pending = Some(Pending::Close);
+            }
         }
 
+        self.finish_loading();
         self.shortcuts(ctx);
         if let Some(options) = self.report.wanted() {
             let text = self.diagnostic_report(options);

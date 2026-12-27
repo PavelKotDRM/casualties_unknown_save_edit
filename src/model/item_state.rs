@@ -135,6 +135,13 @@ pub fn set_battery_charge(item: &mut Value, charge: f64, capacity: f64) -> Resul
 /// Repairs condition-based items and fully charges installed batteries.
 /// Liquid condition remains derived from the amount of liquid in the item.
 pub fn repair_and_charge_all(data: &mut Value) -> Result<usize, String> {
+    repair_selected(data, |_| true)
+}
+
+pub fn repair_selected(
+    data: &mut Value,
+    selected: impl Fn(usize) -> bool,
+) -> Result<usize, String> {
     let mut updated = data.clone();
     let components = match updated.get("itemComponents") {
         Some(Value::Array(components)) => Some(components.clone()),
@@ -148,12 +155,15 @@ pub fn repair_and_charge_all(data: &mut Value) -> Result<usize, String> {
     let metadata = crate::game_data::runtime::metadata();
     let mut changed = 0;
     for (index, item) in items.iter_mut().enumerate() {
+        if !selected(index) {
+            continue;
+        }
         let saved_components = components
             .as_ref()
             .and_then(|components| components.get(index))
             .cloned()
             .unwrap_or_else(|| json!({}));
-        let state = item_content_state(item, &saved_components, metadata)?;
+        let state = item_content_state(item, &saved_components, &metadata)?;
         let before = item.clone();
         if let Some(capacity) = state.battery_capacity.filter(|capacity| *capacity > 0.0) {
             set_battery_charge(item, capacity, capacity)?;

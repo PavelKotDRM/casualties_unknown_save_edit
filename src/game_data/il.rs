@@ -90,7 +90,7 @@ pub(super) fn item_info_types(assembly: &CilObject) -> HashSet<String> {
         .filter_map(|entry| {
             let ty = entry.value();
             (ty.name == "ItemInfo" || ty.base_chain().any(|base| base.name == "ItemInfo"))
-                .then(|| ty.name.clone())
+                .then(|| ty.name.to_string())
         })
         .collect()
 }
@@ -107,7 +107,7 @@ pub(super) fn items(assembly: &CilObject) -> Result<HashMap<String, ItemStats>, 
         .filter_map(|entry| {
             let method = entry.value();
             let owner = method.declaring_type.get()?.upgrade()?;
-            (info_types.contains(&owner.name) && method.name == ".ctor").then(|| {
+            (info_types.contains(owner.name.as_str()) && method.name == ".ctor").then(|| {
                 (
                     method.token.value(),
                     owner.name == "LiquidItemInfo"

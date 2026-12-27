@@ -238,6 +238,22 @@ pub fn move_to_location(data: &mut Value, index: usize, location: &Location) -> 
     if Location::of(&item) == *location {
         return Some(index);
     }
+    // A held container and its contents share a location. Moving the root
+    // to an empty slot must not turn its first child into a new holder.
+    let groups = group_items(data);
+    if let Some(group) = groups
+        .iter()
+        .find(|g| g.indices.first() == Some(&index) && g.indices.len() > 1)
+    {
+        if groups.iter().any(|g| &g.location == location) {
+            return None;
+        }
+        let all = data.get_mut("items")?.as_array_mut()?;
+        for &i in &group.indices {
+            location.apply(&mut all[i]);
+        }
+        return Some(index);
+    }
     let comp = data
         .get("itemComponents")
         .and_then(|c| c.get(index))
@@ -252,6 +268,14 @@ pub fn move_to_location(data: &mut Value, index: usize, location: &Location) -> 
 mod tests {
     use super::*;
 
+    #[test]
+    fn moving_a_full_container_to_an_empty_hand_keeps_children_and_components() {
+        let mut data = json!({"items":[{"id":"bag","slot":0},{"id":"key","slot":0},{"id":"b","slot":1}],"itemComponents":[{},{"extra":true},{}]});
+        assert_eq!(move_to_location(&mut data, 0, &Location::Slot(1)), None);
+        assert_eq!(move_to_location(&mut data, 0, &Location::Slot(2)), Some(0));
+        assert_eq!(data["items"][1]["slot"], 2);
+        assert_eq!(data["itemComponents"][1]["extra"], true);
+    }
     #[test]
     fn empty_liquid_and_battery_defaults_do_not_create_full_items() {
         let _metadata = crate::game_data::runtime::scoped_for_test(

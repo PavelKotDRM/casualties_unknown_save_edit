@@ -29,11 +29,11 @@ pub struct AchievementsState {
     rect: Option<egui::Rect>,
 }
 
-/// Steam language of the names: Simplified Chinese for Chinese game or
-/// interface languages, English otherwise (the only two the game has).
+/// Steam language for achievement names. Missing translations fall back to English.
 pub fn steam_language(code: Option<&str>) -> &'static str {
     match code {
         Some(code) if code.to_ascii_lowercase().starts_with("zh") => "schinese",
+        Some(code) if code.to_ascii_lowercase().starts_with("ru") => "russian",
         _ => "english",
     }
 }
@@ -252,6 +252,8 @@ mod tests {
         let unlocked = achievement("GRADUATE", true, true);
         assert_eq!(visible_text(&unlocked, "english", names).0, "GRADUATE name");
         assert_eq!(steam_language(Some("zh-CN")), "schinese");
+        assert_eq!(steam_language(Some("RU")), "russian");
+        assert_eq!(steam_language(Some("ru-RU")), "russian");
         assert_eq!(steam_language(Some("EN")), "english");
 
         let data = Ok(Achievements {

@@ -1,6 +1,18 @@
 use super::*;
 
 impl EditorApp {
+    /// Applying raw JSON replaces the entire document. Edits made in another
+    /// view while a draft is pending would otherwise silently disappear.
+    pub(in crate::app) fn select_tab(&mut self, tab: Tab) {
+        if self.tab == tab || self.block_during_raw_edit() {
+            return;
+        }
+        self.tab = tab;
+        if tab == Tab::Raw {
+            self.raw.text.clear();
+        }
+    }
+
     pub(super) fn is_uncommitted(&self) -> bool {
         self.save
             .as_ref()
@@ -22,12 +34,8 @@ impl EditorApp {
                         egui::Button::selectable(selected, text),
                     )
                     .clicked()
-                    && !selected
                 {
-                    self.tab = tab;
-                    if tab == Tab::Raw && !self.raw.text_dirty {
-                        self.raw.text.clear();
-                    }
+                    self.select_tab(tab);
                 }
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -45,7 +53,10 @@ impl EditorApp {
                     self.save();
                 }
                 if ui
-                    .add_enabled(self.history.can_redo(), egui::Button::new("↷"))
+                    .add_enabled(
+                        !self.raw.text_dirty && self.history.can_redo(),
+                        egui::Button::new("↷"),
+                    )
                     .on_hover_text(language.text("Redo (Ctrl+Y)").to_string())
                     .clicked()
                 {
@@ -53,7 +64,7 @@ impl EditorApp {
                 }
                 if ui
                     .add_enabled(
-                        self.history.can_undo() || self.is_uncommitted(),
+                        !self.raw.text_dirty && (self.history.can_undo() || self.is_uncommitted()),
                         egui::Button::new("↶"),
                     )
                     .on_hover_text(language.text("Undo (Ctrl+Z)").to_string())

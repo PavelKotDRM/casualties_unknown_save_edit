@@ -124,7 +124,7 @@ fn summary(ui: &mut Ui, data: &Value, names: Names) {
             ui.horizontal_wrapped(|ui| {
                 for def in &schema::SKILLS {
                     let (level, progress) = model::skill_progress(skills, def.key);
-                    ui.label(RichText::new(format!("{} {level}", names.skill(def))).strong());
+                    ui.label(RichText::new(format!("{} {level}", names.skill(&def))).strong());
                     ui.add(
                         ProgressBar::new(progress as f32)
                             .desired_width(90.0)
@@ -157,14 +157,14 @@ fn vitals(ui: &mut Ui, data: &Value, names: Names) {
                 let (Some(spec), Some(v)) = (schema::body_field(key), get_f64(body, key)) else {
                     continue;
                 };
-                ui.label(names.field(spec)).on_hover_text(format!(
+                ui.label(names.field(&spec)).on_hover_text(format!(
                     "{}\n{}",
                     names.text(spec.help),
                     names.text("JSON key: {key}").replace("{key}", spec.key),
                 ));
-                super::mini_gauge(ui, spec, v, 120.0, names);
+                super::mini_gauge(ui, &spec, v, 120.0, names);
                 ui.colored_label(
-                    value_color(spec, v as f32),
+                    value_color(&spec, v as f32),
                     format!("{}{}", fmt_num(v), spec.unit),
                 );
                 col += 1;

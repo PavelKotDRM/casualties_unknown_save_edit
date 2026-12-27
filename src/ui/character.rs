@@ -81,7 +81,7 @@ fn character_info(ui: &mut Ui, names: Names, character: usize) {
                 text.push_str(&format!(" (×{} XP)", super::fmt_num(mult)));
             }
             ui.label(RichText::new(text).monospace())
-                .on_hover_text(names.skill(skill));
+                .on_hover_text(names.skill(&skill));
         }
     });
     let description = names.character_description(character);
@@ -192,7 +192,7 @@ pub fn endings_card(
                 ),
             );
             let response = if discovered {
-                response.on_hover_text(names.text(schema::ENDINGS[i].how).to_string())
+                response.on_hover_text(names.text(schema::ENDINGS.snapshot()[i].how).to_string())
             } else {
                 response.on_hover_text(names.text("Not discovered yet.").to_string())
             };
@@ -361,7 +361,7 @@ pub fn contents(
     card(ui, |ui| {
         ui.set_width(ui.available_width());
         for def in &schema::SKILLS {
-            changed |= skill_row(ui, skills, def, names);
+            changed |= skill_row(ui, skills, &def, names);
             ui.add_space(6.0);
         }
         ui.weak(

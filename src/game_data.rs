@@ -81,7 +81,7 @@ pub struct GameData {
     pub crafting_icons: HashMap<String, crafting::CraftingIcon>,
     pub crafting_icons_error: Option<String>,
     pub drop_sources: Vec<drops::DropSource>,
-    pub metadata: metadata::Metadata,
+    pub metadata: std::sync::Arc<metadata::Metadata>,
 }
 
 pub fn load_item_stats(game_dir: &Path) -> Result<HashMap<String, ItemStats>, String> {
@@ -91,22 +91,32 @@ pub fn load_item_stats(game_dir: &Path) -> Result<HashMap<String, ItemStats>, St
 /// Parses the installation and publishes its immutable compatibility snapshot.
 /// On error the caller should clear the old selection with [`runtime::clear`].
 pub fn load_game_data(game_dir: &Path) -> Result<GameData, String> {
+    let data = read_game_data(game_dir)?;
+    runtime::install(data.metadata.clone());
+    Ok(data)
+}
+
+/// Parse without publishing. Only the UI can accept a completed background load.
+pub(crate) fn read_game_data(game_dir: &Path) -> Result<GameData, String> {
     let data_dir = game_dir.join("CasualtiesUnknown_Data");
     let assembly_path = data_dir.join("Managed").join("Assembly-CSharp.dll");
     let assembly =
         CilObject::from_path_with_validation(&assembly_path, ValidationConfig::minimal())
             .map_err(|error| format!("Cannot parse {}: {error}", assembly_path.display()))?;
+    // All prefab readers share the same Unity asset index during this load.
+    let studio = unity_rs_core::studio::Studio::open(&data_dir).map_err(|error| {
+        format!(
+            "Cannot read Unity assets in {}: {error}",
+            data_dir.display()
+        )
+    })?;
     let effects = effects::parse(&assembly);
     let crafting = crafting::parse(&assembly)?;
     let mut items = il::items(&assembly)?;
-    let item_ids = items
-        .keys()
-        .cloned()
-        .chain(crate::catalog::ITEMS.iter().map(|item| item.id.to_owned()));
     let (crafting_icons, crafting_icons_error) =
-        assets::crafting_icons(&data_dir, &crafting, item_ids);
-    let drop_sources = assets::drop_sources(&data_dir, &assembly)?;
-    assets::containers(&data_dir, &assembly, &mut items)?;
+        assets::crafting_icons(&studio, &crafting, items.keys().cloned());
+    let drop_sources = assets::drop_sources(&studio, &assembly)?;
+    assets::containers(&studio, &assembly, &mut items)?;
     let locale = crate::locale::Locale::load(&data_dir.join("Lang").join("EN.json"));
     let mut metadata = metadata::parse(
         &assembly,
@@ -114,30 +124,20 @@ pub fn load_game_data(game_dir: &Path) -> Result<GameData, String> {
         effects.liquids.keys().cloned(),
         locale.as_ref(),
     );
-    assets::player(&data_dir, &assembly, &mut metadata, locale.as_ref())?;
-    match protection::load(&data_dir, &assembly, &metadata, &items) {
+    metadata.recipe_intelligence = crafting.iter().map(|recipe| recipe.intelligence).collect();
+    assets::player(&studio, &assembly, &mut metadata, locale.as_ref())?;
+    match protection::load(&studio, &assembly, &metadata, &items) {
         Ok(protection) => metadata.protection = Some(protection),
         Err(error) => metadata.protection_error = Some(error),
     }
     metadata::apply_awake_defaults(&assembly, &mut metadata);
     metadata::refresh_targets(&mut metadata);
-    match assets::ammunition(&data_dir, &assembly) {
+    match assets::ammunition(&studio, &assembly) {
         Ok(ammunition) => metadata.ammunition = Some(ammunition),
         Err(error) => metadata.ammunition_error = Some(error),
     }
-    match assets::batteries(&data_dir, &assembly) {
-        Ok(batteries) => {
-            for (id, defaults) in batteries {
-                metadata
-                    .battery_limits
-                    .insert(id.clone(), defaults.max_allowed_charge);
-                metadata.item_components.insert(
-                    id,
-                    serde_json::json!({component_key("BatteryItem"): defaults.state}),
-                );
-            }
-        }
-        Err(error) => metadata.item_components_error = Some(error),
+    if let Err(error) = assets::device_components(&studio, &assembly, &mut metadata) {
+        metadata.item_components_error = Some(error);
     }
     for (id, profile) in &effects.items {
         if let Some(charge) = profile.max_charge {
@@ -191,13 +191,12 @@ pub fn load_game_data(game_dir: &Path) -> Result<GameData, String> {
         }
     }
     assign_item_groups(&mut metadata, &items, &effects);
-    match assets::moodle_palette(&data_dir).and_then(|palette| moodles::parse(&assembly, &palette))
-    {
+    match assets::moodle_palette(&studio).and_then(|palette| moodles::parse(&assembly, &palette)) {
         Ok(moodles) => metadata.moodles = moodles,
         Err(error) => metadata.moodles_error = Some(error),
     }
 
-    runtime::install(metadata.clone());
+    let metadata = std::sync::Arc::new(metadata);
     Ok(GameData {
         items,
         effects,

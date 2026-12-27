@@ -5,19 +5,31 @@ use std::path::Path;
 use cu_save_editor::game_info::GameInfo;
 use cu_save_editor::schema;
 
+fn installed_game(dir: &Path) -> &'static cu_save_editor::game_data::GameData {
+    static GAME: std::sync::OnceLock<cu_save_editor::game_data::GameData> =
+        std::sync::OnceLock::new();
+    GAME.get_or_init(|| cu_save_editor::game_data::load_game_data(dir).unwrap())
+}
+
 #[test]
 fn russian_interface_translates_installed_health_and_limb_fields() {
     let Some(game_dir) = std::env::var_os("CU_GAME_DIR") else {
         eprintln!("skipped: CU_GAME_DIR is not set");
         return;
     };
-    let game = cu_save_editor::game_data::load_game_data(Path::new(&game_dir)).unwrap();
+    let game = installed_game(Path::new(&game_dir));
     let lang_dir = Path::new(&game_dir)
         .join("CasualtiesUnknown_Data")
         .join("Lang");
     let english = cu_save_editor::locale::Locale::load(&lang_dir.join("EN.json")).unwrap();
-    let russian = cu_save_editor::locale::Locale::load(&lang_dir.join("ru-RU.json")).unwrap();
-    for locale in [None, Some(&english), Some(&russian)] {
+    let languages = cu_save_editor::locale::list_languages(Path::new(&game_dir));
+    let russian = cu_save_editor::locale::find_language(&languages, "ru").map(|file| {
+        cu_save_editor::locale::Locale::load(&file.path).expect("invalid Russian locale")
+    });
+    for locale in [None, Some(&english)]
+        .into_iter()
+        .chain(russian.as_ref().map(Some))
+    {
         let names = cu_save_editor::ui::Names {
             locale,
             interface_language: cu_save_editor::ui::InterfaceLanguage::Russian,
@@ -77,8 +89,34 @@ fn runtime_catalogues_and_rules_come_from_the_installed_game() {
         eprintln!("skipped: CU_GAME_DIR is not set");
         return;
     };
-    let data = cu_save_editor::game_data::load_game_data(Path::new(&game_dir)).unwrap();
-    assert_eq!(data.crafting.len(), 137);
+    let data = installed_game(Path::new(&game_dir));
+    assert_eq!(data.crafting.len(), 140);
+    let additions: Vec<_> = data.crafting[137..]
+        .iter()
+        .map(|recipe| (recipe.result_id.as_str(), recipe.intelligence))
+        .collect();
+    assert_eq!(
+        additions,
+        [
+            ("flare", 11),
+            ("cookedanimalflesh", 1),
+            ("stonefruitopen", 1)
+        ]
+    );
+    assert_eq!(data.items["flare"].weight, 0.5);
+    assert_eq!(data.items["cookedanimalflesh"].weight, 0.75);
+    assert!(data.items["torch"].item_tags.contains("belttool"));
+    let flare = cu_save_editor::game_data::component_key("FlareScript");
+    let components = cu_save_editor::model::new_item_components("flare").unwrap();
+    assert_eq!(components[&flare]["activated"], false);
+    assert_eq!(
+        schema::run_setting("eldercount").unwrap().kind,
+        schema::RunSettingKind::Float {
+            min: 0.0,
+            max: 12.0,
+            whole: true
+        }
+    );
     let rope_icon = data.crafting_icons.get("rope").unwrap();
     assert!(rope_icon.width > 0 && rope_icon.height > 0);
     assert_eq!(
@@ -216,7 +254,7 @@ fn runtime_catalogues_and_rules_come_from_the_installed_game() {
                 .map(|value| value.to_string_lossy())
         })
         .collect();
-    assert_eq!(native_ids.len(), 300, "native item registry size");
+    assert_eq!(native_ids.len(), 302, "native item registry size");
     assert_eq!(
         data.items
             .keys()
@@ -504,6 +542,19 @@ fn runtime_catalogues_and_rules_come_from_the_installed_game() {
     }
     let save = cu_save_editor::save::try_new_game_data().unwrap();
     cu_save_editor::save::validate(&save).unwrap();
+    let settings = save["runSettings"].as_array().unwrap();
+    assert!(cu_save_editor::save::missing_run_settings(settings).is_empty());
+    assert!(
+        settings
+            .iter()
+            .any(|s| s["Item1"] == "eldercount" && s["Item2"] == 3.0)
+    );
+    let recipes = save["savedRecipeData"]["saved"].as_array().unwrap();
+    assert_eq!(recipes.len(), data.crafting.len());
+    for (recipe, entry) in data.crafting.iter().zip(recipes) {
+        assert_eq!(entry["Item1"], false);
+        assert_eq!(entry["Item2"], recipe.intelligence);
+    }
     assert_eq!(
         save["limbs"].as_array().unwrap().len(),
         metadata.limbs.len()
@@ -550,6 +601,46 @@ fn runtime_catalogues_and_rules_come_from_the_installed_game() {
     );
 }
 
+#[test]
+fn generated_slot_with_a_flare_can_be_reopened_and_restored() {
+    use cu_save_editor::{game_data, model, save};
+    let Some(game_dir) = std::env::var_os("CU_GAME_DIR") else {
+        return;
+    };
+    installed_game(Path::new(&game_dir));
+    let mut data = save::try_new_game_data().unwrap();
+    let item = model::new_item("flare", &model::Location::Slot(0)).unwrap();
+    let components = model::new_item_components("flare").unwrap();
+    let key = game_data::component_key("FlareScript");
+    assert_eq!(components[&key]["activated"], false);
+    assert_eq!(model::add_item(&mut data, item, components), Some(0));
+    data["itemComponents"][0][&key]["activated"] = true.into();
+
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join(save::new_slot_name());
+    let mut file = save::SaveFile {
+        path: path.clone(),
+        data,
+        format: save::SaveFormat::Gzip,
+        disk_bytes: Vec::new(),
+    };
+    assert!(file.write().unwrap().is_none());
+    let mut slots = save::SaveSlots::discover(Some(folder.path().to_owned()));
+    assert_eq!(slots.single_path(), Some(path.as_path()));
+    assert_eq!(slots.entries[0].summary.as_ref().unwrap().items, 1);
+    let loaded = save::SaveFile::load(&path).unwrap();
+    assert_eq!(loaded.format, save::SaveFormat::Gzip);
+    assert_eq!(loaded.data, file.data);
+    let backup = save::create_backup(&path).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    slots.refresh();
+    assert!(slots.entries.is_empty());
+    let (restored, previous) = save::restore_backup(&backup, &path).unwrap();
+    assert!(previous.is_none());
+    assert_eq!(restored.disk_bytes, file.disk_bytes);
+    assert_eq!(restored.data["itemComponents"][0][&key]["activated"], true);
+}
+
 /// Detects game updates that rename or remove the progression keys the
 /// editor relies on: every key must still be a string literal in the game.
 #[test]
@@ -559,7 +650,10 @@ fn installed_game_info_and_progress_keys_match_the_game() {
         return;
     };
     let info = GameInfo::read(Path::new(&game_dir));
-    assert!(info.version.is_some(), "game version not found");
+    assert_eq!(
+        info.compatibility(),
+        cu_save_editor::game_info::Compatibility::Supported
+    );
     assert!(
         info.unity_version
             .as_deref()
@@ -580,7 +674,9 @@ fn installed_game_info_and_progress_keys_match_the_game() {
             .any(|window| window == needle)
     };
     let mut keys = vec!["wonchar", "deepestlayer"];
-    for ending in &schema::ENDINGS {
+    let endings = &installed_game(Path::new(&game_dir)).metadata.endings;
+    assert!(!endings.is_empty(), "no ending keys loaded");
+    for ending in endings {
         keys.extend([ending.pref_key, ending.achievement, ending.status_key]);
     }
     for key in keys {
@@ -594,7 +690,7 @@ fn item_and_container_metadata_is_loaded() {
         eprintln!("skipped: CU_GAME_DIR is not set");
         return;
     };
-    let stats = cu_save_editor::game_data::load_item_stats(Path::new(&game_dir)).unwrap();
+    let stats = &installed_game(Path::new(&game_dir)).items;
     let path = Path::new(&game_dir)
         .join("CasualtiesUnknown_Data")
         .join("Managed")
@@ -686,7 +782,7 @@ fn item_and_liquid_effects_are_read_from_the_game_code() {
         eprintln!("skipped: CU_GAME_DIR is not set");
         return;
     };
-    let data = cu_save_editor::game_data::load_game_data(Path::new(&game_dir)).unwrap();
+    let data = installed_game(Path::new(&game_dir));
     let effects = &data.effects;
     assert!(effects.items.values().any(|item| {
         item.qualities
@@ -714,6 +810,18 @@ fn item_and_liquid_effects_are_read_from_the_game_code() {
     assert!(close(add(&bread.effects, &Target::Body, "hunger"), 9.0));
     assert!(close(add(&bread.effects, &Target::Body, "thirst"), 2.0));
     assert!(close(bread.condition_per_use, 0.34));
+    let cooked = &effects.items["cookedanimalflesh"].uses[0];
+    assert!(close(add(&cooked.effects, &Target::Body, "hunger"), 8.5));
+    for (id, delta, seconds) in [("icecream", -0.2, 15.0), ("hotsauce", 0.2, 25.0)] {
+        let temperature = effects.liquids[id]
+            .drink
+            .iter()
+            .find(|effect| effect.stat == "temperature")
+            .unwrap_or_else(|| panic!("missing temperature effect for {id}"));
+        assert!(temperature.conditional);
+        assert_eq!(temperature.change, Change::Add(delta));
+        assert!(close(temperature.seconds, seconds));
+    }
 
     // A minigame bandage: amounts are for using up the whole bandage.
     let bandage = &effects.items["bandage"].uses[0];

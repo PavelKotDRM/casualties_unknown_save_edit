@@ -30,6 +30,8 @@ pub struct Metadata {
     pub endings: Vec<EndingDef>,
     pub run_settings: Vec<RunSettingDef>,
     pub presets: Vec<RunPreset>,
+    /// Ordered exactly like Recipes.recipes and savedRecipeData.saved.
+    pub recipe_intelligence: Vec<i32>,
     pub body_groups: Vec<FieldGroup>,
     pub limb_fields: Vec<FieldSpec>,
     /// C# constructor defaults, not necessarily the initialized player prefab.
@@ -56,7 +58,7 @@ pub struct Metadata {
 
 pub(super) struct Reader<'a> {
     pub assembly: &'a CilObject,
-    fields: HashMap<u32, (String, String)>,
+    pub(super) fields: HashMap<u32, (String, String)>,
 }
 
 impl<'a> Reader<'a> {
@@ -67,7 +69,12 @@ impl<'a> Reader<'a> {
             .flat_map(|entry| {
                 let ty = entry.value();
                 ty.fields()
-                    .map(|field| (field.token.value(), (ty.name.clone(), field.name.clone())))
+                    .map(|field| {
+                        (
+                            field.token.value(),
+                            (ty.name.to_string(), field.name.to_string()),
+                        )
+                    })
                     .collect::<Vec<_>>()
             })
             .collect();
@@ -97,14 +104,14 @@ impl<'a> Reader<'a> {
             let entry = self.assembly.methods().get(token)?;
             let method = entry.value();
             return Some((
-                method.declaring_type.get()?.upgrade()?.name.clone(),
-                method.name.clone(),
+                method.declaring_type.get()?.upgrade()?.name.to_string(),
+                method.name.to_string(),
             ));
         }
         let member = self.assembly.member_ref(token)?;
         Some((
-            member.declaredby.name().unwrap_or_default(),
-            member.name.clone(),
+            member.declaredby.name().unwrap_or_default().to_string(),
+            member.name.to_string(),
         ))
     }
 
@@ -152,7 +159,7 @@ pub(super) fn parse(
         metadata.body_groups.push(FieldGroup {
             title: "Body",
             icon: "",
-            fields: Box::leak(specs.into_boxed_slice()),
+            fields: specs.into(),
         });
     }
     let (specs, values) = scalar_fields(&reader, "Limb");
@@ -241,7 +248,7 @@ pub(super) fn parse(
             if matches!(field.signature.base, TypeSignature::I4 | TypeSignature::R4) {
                 metadata
                     .skill_defaults
-                    .entry(field.name.clone())
+                    .entry(field.name.to_string())
                     .or_insert_with(|| {
                         if matches!(field.signature.base, TypeSignature::I4) {
                             0.into()
@@ -336,7 +343,7 @@ pub(super) fn refresh_targets(metadata: &mut Metadata) {
     for group in &mut metadata.body_groups {
         let mut fields = group.fields.to_vec();
         update(&mut fields, &metadata.body_defaults);
-        group.fields = Box::leak(fields.into_boxed_slice());
+        group.fields = fields.into();
     }
     update(&mut metadata.limb_fields, &metadata.limb_defaults);
 }
@@ -417,7 +424,7 @@ pub(super) fn constructor_defaults(
                 TypeSignature::String => serde_json::Value::Null,
                 _ => continue,
             };
-            let value = defaults.entry(field.name.clone()).or_insert(zero);
+            let value = defaults.entry(field.name.to_string()).or_insert(zero);
             if matches!(field.signature.base, TypeSignature::Boolean) && !value.is_boolean() {
                 *value = serde_json::json!(value.as_f64().is_some_and(|value| value != 0.0));
             }
@@ -457,7 +464,7 @@ fn scalar_fields(
                 TypeSignature::R4 | TypeSignature::R8 => (Kind::Number, serde_json::json!(0.0)),
                 _ => continue,
             };
-            let default = defaults.entry(field.name.clone()).or_insert(zero);
+            let default = defaults.entry(field.name.to_string()).or_insert(zero);
             if kind == Kind::Flag {
                 *default = serde_json::json!(
                     default.as_f64().is_some_and(|value| value != 0.0)
@@ -548,7 +555,7 @@ fn parse_settings(
                     max: f32::INFINITY,
                     whole: false,
                 },
-                _ => RunSettingKind::Dropdown(Box::leak(
+                _ => RunSettingKind::Dropdown(std::sync::Arc::from(
                     strings[1..]
                         .iter()
                         .map(intern)
@@ -576,7 +583,7 @@ fn parse_settings(
                     metadata.presets.push(RunPreset {
                         id,
                         name: id,
-                        overrides: Box::leak(values.into_boxed_slice()),
+                        overrides: values.into(),
                     });
                 }
                 preset = reader
@@ -650,7 +657,7 @@ fn parse_settings(
         metadata.presets.push(RunPreset {
             id,
             name: id,
-            overrides: Box::leak(values.into_boxed_slice()),
+            overrides: values.into(),
         });
     }
 }

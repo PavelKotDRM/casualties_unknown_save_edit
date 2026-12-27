@@ -1,20 +1,23 @@
 [package]
 name = "cu_save_editor"
-version = "0.4.0"
+version = "0.8.0"
 edition = "2024"
 description = "Save editor and wiki for the game Casualties Unknown"
 repository = "https://github.com/PavelKotDRM/casualties_unknown_save_edit"
 
 [dependencies]
 chrono = "0.4"
-dotscope = { version = "0.10.0", default-features = false }
+dotscope = { version = "0.11", default-features = false }
 dirs = "7"
-eframe = "0.37"
-egui = "0.37"
+eframe = "0.38"
+egui = "0.38"
 flate2 = "1"
 rfd = "0.18"
+semver = "1"
+ureq = { version = "3", default-features = false, features = ["rustls"] }
 serde_json = { version = "1", features = ["preserve_order"] }
-unity-rs-core = "0.6"
+unity-rs-core = "0.7"
+uuid = { version = "1", features = ["v4"] }
 
 [dev-dependencies]
 tempfile = "3"

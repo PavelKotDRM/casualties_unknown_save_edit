@@ -262,7 +262,7 @@ fn battery_editor(
                 .show_ui(ui, |ui| {
                     ui.selectable_value(kind, String::new(), names.text("No battery"));
                     for battery in metadata.battery_charges.keys() {
-                        if let Ok(capacity) = model::battery_capacity(&id, battery, metadata) {
+                        if let Ok(capacity) = model::battery_capacity(&id, battery, &metadata) {
                             ui.selectable_value(
                                 kind,
                                 battery.clone(),
@@ -281,7 +281,7 @@ fn battery_editor(
         changed |= generic_component(ui, "battery", obj);
         return changed;
     }
-    match model::battery_capacity(&id, get_str(obj, "batteryType").unwrap_or(""), metadata) {
+    match model::battery_capacity(&id, get_str(obj, "batteryType").unwrap_or(""), &metadata) {
         Ok(capacity) => {
             ui.horizontal(|ui| {
                 row_label(ui, names, "Max charge");

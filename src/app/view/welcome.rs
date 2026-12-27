@@ -6,8 +6,11 @@ impl EditorApp {
         let pack = self.selected_interface_pack();
         let language =
             InterfaceLanguage::from_code(Some(&self.config.interface_language), pack.as_deref());
-        ui.vertical_centered(|ui| {
-                ui.add_space(ui.available_height() * 0.2);
+        let height = ui.available_height();
+        egui::ScrollArea::vertical().id_salt("welcome").show(ui, |ui| {
+            ui.vertical_centered(|ui| {
+                ui.add_space((height * 0.08).min(60.0));
+                ui.set_max_width(ui.available_width().min(660.0));
                 ui.label(
                     RichText::new(language.text("Casualties Unknown — Save Editor").to_string())
                         .size(28.0)
@@ -27,24 +30,11 @@ impl EditorApp {
                     self.game_info.as_ref(),
                 );
                 ui.add_space(10.0);
-                if !game_ready {
+                if !game_ready && self.loading.is_none() {
                     ui.colored_label(colors::WARN, language.text("Game data unavailable. Select the game folder in Game data.").to_string());
                 }
-                match save::default_save_path() {
-                    Some(p) if p.exists() => {
-                        ui.label(format!("{} {}", language.text("Save found:"), p.display()));
-                        if ui.button(RichText::new(format!("📂 {}", language.text("Open game save"))).size(18.0)).clicked() {
-                            self.open(&p);
-                        }
-                    }
-                    Some(p) => {
-                        ui.label(format!("{} {}", language.text("No save at"), p.display()));
-                        ui.weak(language.text("The game writes save.sv on \"Save & Quit\" and deletes it when the run is loaded again.").to_string());
-                    }
-                    None => {
-                        ui.label(language.text("Cannot determine the save folder.").to_string());
-                    }
-                }
+                ui.heading(language.text("Save slots").to_string());
+                self.slot_list(ui, language, (height - 385.0).clamp(110.0, 360.0));
                 ui.add_space(6.0);
                 if ui.button(format!("📂 {}", language.text("Open another file…"))).clicked() {
                     self.open_dialog();
@@ -72,5 +62,6 @@ impl EditorApp {
                 ui.add_space(6.0);
                 ui.weak(language.text("A timestamped backup is created in SaveEditorBackups every time a save is opened.").to_string());
             });
+        });
     }
 }

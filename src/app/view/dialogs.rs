@@ -2,6 +2,8 @@ use super::*;
 
 impl EditorApp {
     pub(in crate::app) fn dialogs(&mut self, ctx: &egui::Context) {
+        self.slot_picker(ctx);
+        self.tool_windows(ctx);
         let pack = self.selected_interface_pack();
         let language =
             InterfaceLanguage::from_code(Some(&self.config.interface_language), pack.as_deref());
@@ -38,6 +40,7 @@ impl EditorApp {
                 ui.set_width(380.0);
                 ui.heading(language.text("Unsaved changes").to_string());
                 let message = match &pending {
+                    _ if self.raw.text_dirty => language.text("Raw JSON has unapplied changes. Cancel to apply them or discard all unsaved changes."),
                     Pending::Close => language.text("Save your changes before closing?"),
                     Pending::RestoreBackup { .. } => language
                         .text("Restoring a backup discards your unsaved changes. Save them first?"),
@@ -46,7 +49,7 @@ impl EditorApp {
                 ui.label(message.to_string());
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
-                    if ui.button(format!("💾 {}", language.text("Save"))).clicked() {
+                    if !self.raw.text_dirty && ui.button(format!("💾 {}", language.text("Save"))).clicked() {
                         choice = Some(true);
                     }
                     if ui
@@ -66,15 +69,16 @@ impl EditorApp {
                 self.pending = None;
                 if save_first {
                     self.save();
+                    if self.tools.conflict.is_some() {
+                        self.tools.after_save = Some(pending);
+                        return;
+                    }
                     if self.is_dirty() {
                         return; // saving failed; keep the editor open
                     }
                 }
-                if !matches!(pending, Pending::RestoreBackup { .. })
-                    && let Some(s) = self.save.as_mut()
-                {
-                    s.data = self.clean.clone();
-                }
+                // Replace the document only after a successful open, reload
+                // or creation. Cancelling a file dialog must keep all edits.
                 let close = matches!(pending, Pending::Close);
                 self.perform(pending);
                 if close {
@@ -86,7 +90,7 @@ impl EditorApp {
         let current = self
             .save
             .as_ref()
-            .filter(|s| Some(s.path.as_path()) == self.backups.target())
+            .filter(|s| self.backups.open && Some(s.path.as_path()) == self.backups.target())
             .map(|s| save::SaveSummary::of(&s.data));
         if let Some(action) = self.backups.show(
             ctx,

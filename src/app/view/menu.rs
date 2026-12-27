@@ -23,12 +23,11 @@ impl EditorApp {
                     }
                     ui.separator();
                     if ui
-                        .button(format!("📂 {}", language.text("Open game save")))
+                        .button(format!("📂 {}", language.text("Save slots…")))
                         .clicked()
                     {
-                        if let Some(p) = save::default_save_path() {
-                            self.request(Pending::Open(p));
-                        }
+                        self.refresh_slots();
+                        self.slot_picker_open = true;
                         ui.close();
                     }
                     if ui
@@ -86,7 +85,7 @@ impl EditorApp {
                     }
                     if ui
                         .add_enabled(
-                            loaded,
+                            loaded && !self.viewing_backup(),
                             egui::Button::new(format!("📥 {}", language.text("Import JSON…"))),
                         )
                         .clicked()
@@ -95,15 +94,17 @@ impl EditorApp {
                         ui.close();
                     }
                     ui.separator();
-                    let target_exists = self.backup_target().is_some_and(|p| p.is_file());
+                    let target = self.backup_target().filter(|p| p.is_file());
                     if ui
                         .add_enabled(
-                            target_exists,
+                            target.is_some(),
                             egui::Button::new(format!("🗄 {}", language.text("Create backup now"))),
                         )
                         .clicked()
                     {
-                        self.manual_backup();
+                        if let Some(path) = target {
+                            self.manual_backup(path);
+                        }
                         ui.close();
                     }
                     if ui
@@ -129,6 +130,11 @@ impl EditorApp {
                     }
                 });
                 ui.menu_button(language.text("Edit").to_string(), |ui| {
+                    if self.viewing_backup() {ui.disable();}
+                    if self.raw.text_dirty {
+                        ui.label(language.text("Apply or revert the unapplied raw text changes first.").to_string());
+                        ui.disable();
+                    }
                     if ui
                         .add_enabled(
                             self.history.can_undo() || self.is_uncommitted(),
@@ -197,13 +203,14 @@ impl EditorApp {
                         }
                     });
                 });
+                self.tools_menu(ui,language);
                 ui.menu_button(language.text("View").to_string(), |ui| {
                     for tab in Tab::ALL {
                         if ui
                             .selectable_label(self.tab == tab, tab.title(language))
                             .clicked()
                         {
-                            self.tab = tab;
+                            self.select_tab(tab);
                             ui.close();
                         }
                     }
@@ -286,13 +293,7 @@ impl EditorApp {
                             .pick_folder()
                         {
                             if locale::is_game_dir(&dir) {
-                                match self.set_game_dir(Some(dir)) {
-                                    Ok(()) => self.set_status(
-                                        language.text("Game data loaded").to_string(),
-                                        Level::Success,
-                                    ),
-                                    Err(error) => self.error("Could not sync game data", error),
-                                }
+                                self.start_loading(dir);
                             } else {
                                 self.set_status(
                                     language
@@ -329,8 +330,8 @@ impl EditorApp {
                         )
                         .clicked()
                     {
-                        self.refresh_external();
                         self.set_status(language.text("Data refreshed").to_string(), Level::Success);
+                        self.refresh_external();
                         ui.close();
                     }
                     ui.separator();
@@ -339,18 +340,7 @@ impl EditorApp {
                         .clicked()
                     {
                         let dir = locale::detect_game_dir(save::default_save_dir().as_deref());
-                        let found = dir.is_some();
-                        match self.set_game_dir(dir) {
-                            Ok(()) => self.set_status(
-                                if found {
-                                    language.text("Game folder detected").to_string()
-                                } else {
-                                    language.text("Game folder not found").to_string()
-                                },
-                                if found { Level::Success } else { Level::Error },
-                            ),
-                            Err(error) => self.error("Could not sync game data", error),
-                        }
+                        if let Some(dir)=dir{self.start_loading(dir);}else{self.set_status(language.text("Game folder not found").into_owned(),Level::Error);}
                         ui.close();
                     }
                 });

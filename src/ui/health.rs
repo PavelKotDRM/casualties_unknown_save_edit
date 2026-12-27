@@ -50,7 +50,7 @@ pub fn show(ui: &mut Ui, data: &mut Value, names: Names) -> bool {
                 section_heading(ui, names, group.icon, group.title);
                 card(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    for spec in group.fields {
+                    for spec in group.fields.iter() {
                         changed |= field_row(ui, spec, body, bar, names);
                     }
                 });
@@ -59,12 +59,12 @@ pub fn show(ui: &mut Ui, data: &mut Value, names: Names) -> bool {
             if two_columns {
                 ui.columns(2, |cols| {
                     for (i, group) in schema::BODY_GROUPS.iter().enumerate() {
-                        render_group(&mut cols[i % 2], group);
+                        render_group(&mut cols[i % 2], &group);
                     }
                 });
             } else {
                 for group in schema::BODY_GROUPS {
-                    render_group(ui, group);
+                    render_group(ui, &group);
                 }
             }
             let known = |k: &str| schema::body_field(k).is_some() || k == "skills";

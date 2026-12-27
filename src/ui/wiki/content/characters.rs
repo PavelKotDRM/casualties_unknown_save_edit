@@ -88,7 +88,7 @@ pub(super) fn characters(sources: &Sources) -> Vec<Entry> {
                 .zip(def.base_skills.iter().zip(def.gain_multipliers))
             {
                 entry.facts.push((
-                    names.skill(skill),
+                    names.skill(&skill),
                     format!(
                         "{} {level} · {} ×{}",
                         names.text("level"),
@@ -121,7 +121,7 @@ pub(super) fn skills(names: Names) -> Vec<Entry> {
     let mut list: Vec<Entry> = schema::SKILLS
         .iter()
         .map(|skill| {
-            let mut entry = Entry::new(names.skill(skill));
+            let mut entry = Entry::new(names.skill(&skill));
             entry.subtitle = skill.key.to_owned();
             entry.text = Some(names.text(skill.help).into_owned());
             entry.facts.push((

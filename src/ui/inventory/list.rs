@@ -7,11 +7,20 @@ pub(super) fn item_list(
     data: &Value,
     names: Names,
     stats: &HashMap<String, ItemStats>,
-    selected: Option<usize>,
+    state: &mut InventoryState,
 ) -> Option<RowAction> {
     let mut action = None;
     let all = items(data);
+    let selected = state.selected;
+    let query = state.batch.query.trim().to_lowercase();
     for group in model::group_items(data) {
+        if !group
+            .indices
+            .iter()
+            .any(|i| batch::matches(&all[*i], names, &query))
+        {
+            continue;
+        }
         card(ui, |ui| {
             ui.set_width(ui.available_width());
             let header = ui.label(
@@ -23,6 +32,9 @@ pub(super) fn item_list(
                 .strong()
                 .color(colors::ACCENT),
             );
+            if let Some(a) = batch::drop_here(&header, data, &group.location, names, stats) {
+                action = Some(a);
+            }
             if matches!(&group.location, Location::Slot(_)) {
                 header.on_hover_text(
                     names
@@ -31,9 +43,24 @@ pub(super) fn item_list(
                 );
             }
             for (pos, &i) in group.indices.iter().enumerate() {
+                if !batch::matches(&all[i], names, &query) {
+                    continue;
+                }
                 let first = pos == 0;
                 let last = pos + 1 == group.indices.len();
-                ui.horizontal(|ui| {
+                let row = ui.horizontal(|ui| {
+                    let mut checked = state.batch.checked.contains(&i);
+                    if ui.checkbox(&mut checked, "").changed() {
+                        if checked {
+                            state.batch.checked.insert(i);
+                        } else {
+                            state.batch.checked.remove(&i);
+                        }
+                    }
+                    let drag = ui
+                        .add(egui::Label::new("⠿").sense(egui::Sense::drag()))
+                        .on_hover_text(names.text("Drag to another slot").into_owned());
+                    drag.dnd_set_drag_payload(batch::Drag(i));
                     if !first {
                         ui.add_space(22.0);
                         ui.weak("↳");
@@ -53,6 +80,11 @@ pub(super) fn item_list(
                         action = Some(a);
                     }
                 });
+                if let Some(a) =
+                    batch::drop_here(&row.response, data, &group.location, names, stats)
+                {
+                    action = Some(a);
+                }
                 if first
                     && let Some(id) = all[i].get("id").and_then(Value::as_str)
                     && stats

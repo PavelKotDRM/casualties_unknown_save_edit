@@ -2,6 +2,33 @@ use super::SaveError;
 use crate::{game_data::runtime, schema};
 use serde_json::{Map, Value, json};
 
+/// Defaults for new settings only. Keep the existing tuples, including
+/// unknown settings and custom values, in their original order.
+pub fn missing_run_settings(settings: &[Value]) -> Vec<Value> {
+    let metadata = runtime::metadata();
+    let Some(defaults) = metadata.presets.first() else {
+        return Vec::new();
+    };
+    let existing: std::collections::HashSet<_> = settings
+        .iter()
+        .filter_map(|setting| setting.get("Item1")?.as_str())
+        .collect();
+    defaults
+        .overrides
+        .iter()
+        .filter(|(key, _)| !existing.contains(key))
+        .map(|(key, value)| json!({"Item1": key, "Item2": value.to_json()}))
+        .collect()
+}
+
+/// 1.1 appends recipes to the original table. Never replace a run's
+/// learned flags or its individual intelligence requirements.
+pub fn recipe_defaults_from(start: usize) -> impl ExactSizeIterator<Item = Value> {
+    let data = runtime::metadata();
+    (start..data.recipe_intelligence.len())
+        .map(move |i| json!({"Item1":false,"Item2":data.recipe_intelligence[i]}))
+}
+
 /// A template requires runtime prefab structure, initializer values and the
 /// game's character/XP definitions; none have built-in fallbacks.
 pub fn can_create_new_game() -> bool {
@@ -88,7 +115,10 @@ pub fn try_new_game_data() -> Result<Value, SaveError> {
         "limbComponents".into(),
         json!(vec![json!({}); metadata.limbs.len()]),
     );
-    root.insert("savedRecipeData".into(), json!({"saved": []}));
+    root.insert(
+        "savedRecipeData".into(),
+        json!({"saved": recipe_defaults_from(0).collect::<Vec<_>>()}),
+    );
     root.insert(
         "lastHappiness".into(),
         json!(vec![

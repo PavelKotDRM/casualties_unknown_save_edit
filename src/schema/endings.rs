@@ -1,4 +1,4 @@
-use crate::game_data::runtime::{RuntimeSlice, metadata};
+use crate::game_data::runtime::RuntimeSlice;
 
 /// An ending discovered from the game's preference/achievement writes.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -11,4 +11,4 @@ pub struct EndingDef {
     pub how: &'static str,
 }
 
-pub const ENDINGS: RuntimeSlice<EndingDef> = RuntimeSlice(|| &metadata().endings);
+pub const ENDINGS: RuntimeSlice<EndingDef> = RuntimeSlice(|data| &data.endings);

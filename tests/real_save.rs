@@ -8,6 +8,44 @@ use cu_save_editor::save::{self, SaveFormat};
 use cu_save_editor::{game_data, model};
 
 #[test]
+fn legacy_run_can_opt_into_new_settings_and_recipes_without_losing_progress() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("Exemple/save.sv");
+    let (Ok(bytes), Some(game_dir)) = (std::fs::read(path), std::env::var_os("CU_GAME_DIR")) else {
+        return;
+    };
+    let game = game_data::load_game_data(Path::new(&game_dir)).unwrap();
+    let (mut data, _) = save::decode(&bytes).unwrap();
+    let original = data.clone();
+    let settings = data["runSettings"].as_array_mut().unwrap();
+    let before = settings.len();
+    settings.extend(save::missing_run_settings(settings));
+    assert_eq!(
+        settings[..before],
+        original["runSettings"].as_array().unwrap()[..]
+    );
+    assert!(settings.iter().any(|entry| entry["Item1"] == "eldercount"));
+    assert!(save::missing_run_settings(settings).is_empty());
+
+    let recipes = data["savedRecipeData"]["saved"].as_array_mut().unwrap();
+    let before = recipes.len();
+    recipes.extend(save::recipe_defaults_from(before));
+    assert_eq!(
+        recipes[..before],
+        original["savedRecipeData"]["saved"].as_array().unwrap()[..]
+    );
+    assert_eq!(recipes.len(), game.crafting.len());
+    assert_eq!(save::recipe_defaults_from(recipes.len()).len(), 0);
+
+    let dir = tempfile::tempdir().unwrap();
+    let slot = dir.path().join(save::new_slot_name());
+    std::fs::write(&slot, &bytes).unwrap();
+    let mut file = save::SaveFile::load(&slot).unwrap();
+    file.data = data.clone();
+    file.write().unwrap();
+    assert_eq!(save::SaveFile::load(&slot).unwrap().data, data);
+}
+
+#[test]
 fn example_inventory_can_be_balanced_with_each_rule() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("Exemple")

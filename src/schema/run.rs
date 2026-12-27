@@ -1,13 +1,13 @@
 use crate::game_data::runtime::{RuntimeSlice, metadata};
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum RunSettingKind {
     Bool,
     Float { min: f32, max: f32, whole: bool },
-    Dropdown(&'static [&'static str]),
+    Dropdown(std::sync::Arc<[&'static str]>),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct RunSettingDef {
     pub id: &'static str,
     pub label: &'static str,
@@ -33,17 +33,17 @@ impl PresetValue {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct RunPreset {
     pub id: &'static str,
     pub name: &'static str,
     /// Settings supplied by the game's preset; other settings inherit from
     /// its first (default) preset.
-    pub overrides: &'static [(&'static str, PresetValue)],
+    pub overrides: std::sync::Arc<[(&'static str, PresetValue)]>,
 }
 
-pub const RUN_PRESETS: RuntimeSlice<RunPreset> = RuntimeSlice(|| &metadata().presets);
-pub const RUN_SETTINGS: RuntimeSlice<RunSettingDef> = RuntimeSlice(|| &metadata().run_settings);
+pub const RUN_PRESETS: RuntimeSlice<RunPreset> = RuntimeSlice(|data| &data.presets);
+pub const RUN_SETTINGS: RuntimeSlice<RunSettingDef> = RuntimeSlice(|data| &data.run_settings);
 
 pub fn run_settings_for_preset(id: &str) -> Option<Vec<serde_json::Value>> {
     let data = metadata();
@@ -55,7 +55,7 @@ pub fn run_settings_for_preset(id: &str) -> Option<Vec<serde_json::Value>> {
             let value = preset
                 .overrides
                 .iter()
-                .chain(defaults.overrides)
+                .chain(defaults.overrides.iter())
                 .find(|(key, _)| *key == setting.id)?
                 .1;
             Some(serde_json::json!({"Item1": setting.id, "Item2": value.to_json()}))
@@ -63,9 +63,6 @@ pub fn run_settings_for_preset(id: &str) -> Option<Vec<serde_json::Value>> {
         .collect()
 }
 
-pub fn run_setting(id: &str) -> Option<&'static RunSettingDef> {
-    RUN_SETTINGS
-        .snapshot()
-        .iter()
-        .find(|setting| setting.id == id)
+pub fn run_setting(id: &str) -> Option<RunSettingDef> {
+    RUN_SETTINGS.iter().find(|setting| setting.id == id)
 }

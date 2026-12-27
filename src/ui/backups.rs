@@ -20,10 +20,14 @@ use summary::comparison;
 /// What the user asked the browser to do; carried out by the application.
 #[derive(Debug, Clone, PartialEq)]
 pub enum BackupAction {
+    Compare(PathBuf),
     /// Back up the target save now.
-    Create,
+    Create(PathBuf),
     /// Replace the target save with this backup.
-    Restore { backup: PathBuf, target: PathBuf },
+    Restore {
+        backup: PathBuf,
+        target: PathBuf,
+    },
     /// Open the backup itself in the editor.
     Open(PathBuf),
     /// Delete these backups.
@@ -46,7 +50,9 @@ pub struct BackupBrowser {
 pub struct BackupList {
     /// Save whose backups are listed.
     target: Option<PathBuf>,
-    /// Backups in the target's backup folder, newest first.
+    /// Original slot names, including runs already consumed by the game.
+    sources: BTreeSet<PathBuf>,
+    /// Only backups of the selected slot, newest first.
     list: Vec<BackupInfo>,
     /// Selected backup.
     selected: Option<PathBuf>,
@@ -70,6 +76,7 @@ impl Default for BackupList {
     fn default() -> Self {
         Self {
             target: None,
+            sources: BTreeSet::new(),
             list: Vec::new(),
             selected: None,
             preview: None,
@@ -141,11 +148,23 @@ impl BackupList {
         if self.target != target {
             self.confirm_restore = None;
         }
-        self.list = target
+        let list = target
             .as_deref()
             .map(save::list_backups)
             .unwrap_or_default();
-        self.stamp = stamp_of(target.as_deref(), &self.list);
+        self.stamp = stamp_of(target.as_deref(), &list);
+        self.sources = target.iter().cloned().collect();
+        self.list = list
+            .into_iter()
+            .filter(|backup| {
+                let Some(source) = save::backup_source(&backup.path) else {
+                    return false;
+                };
+                let matches = Some(&source) == target.as_ref();
+                self.sources.insert(source);
+                matches
+            })
+            .collect();
         self.target_summary = target
             .as_deref()
             .filter(|t| t.is_file())
@@ -235,7 +254,7 @@ impl BackupBrowser {
             let summary = SaveSummary::load(&selected).map_err(|e| e.to_string());
             self.preview = Some((selected, summary));
         }
-        let current = current.map(Ok).or_else(|| self.target_summary.clone());
+        let initial_target = self.target.clone();
         let mut action = None;
         let mut open = true;
         self.rect = super::bounded_window(
@@ -248,6 +267,10 @@ impl BackupBrowser {
         .show(ctx, |ui| {
             ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
             self.header(ui, names, &mut action);
+            let current = current
+                .filter(|_| initial_target == self.target)
+                .map(Ok)
+                .or_else(|| self.target_summary.clone());
             ui.separator();
             if self.list.is_empty() {
                 ui.weak(names.text("No backups yet.").to_string());
@@ -294,15 +317,25 @@ impl BackupBrowser {
         action
     }
 
-    fn header(&self, ui: &mut Ui, names: Names, action: &mut Option<BackupAction>) {
-        let Some(target) = &self.target else {
+    fn header(&mut self, ui: &mut Ui, names: Names, action: &mut Option<BackupAction>) {
+        let Some(mut target) = self.target.clone() else {
             ui.weak(names.text("The save folder was not found.").to_string());
             return;
         };
         ui.horizontal_wrapped(|ui| {
             ui.label(names.text("Restore target:").to_string());
-            ui.label(RichText::new(target.display().to_string()).monospace());
+            egui::ComboBox::from_id_salt("backup_slot")
+                .selected_text(file_name(&target))
+                .show_ui(ui, |ui| {
+                    for source in &self.sources {
+                        ui.selectable_value(&mut target, source.clone(), file_name(source));
+                    }
+                });
         });
+        if self.target.as_ref() != Some(&target) {
+            self.refresh(Some(target.clone()));
+        }
+        ui.weak(target.display().to_string());
         ui.horizontal_wrapped(|ui| {
             if ui
                 .add_enabled(
@@ -311,13 +344,13 @@ impl BackupBrowser {
                 )
                 .clicked()
             {
-                *action = Some(BackupAction::Create);
+                *action = Some(BackupAction::Create(target.clone()));
             }
             if ui
                 .button(format!("📁 {}", names.text("Open folder")))
                 .clicked()
             {
-                *action = Some(BackupAction::OpenFolder(save::backup_dir(target)));
+                *action = Some(BackupAction::OpenFolder(save::backup_dir(&target)));
             }
             ui.weak(
                 names
@@ -541,10 +574,13 @@ impl BackupBrowser {
                     backup.is_some(),
                     egui::Button::new(format!("📂 {}", names.text("Open"))),
                 )
-                .on_hover_text(names.text("Open the backup itself for viewing/editing").to_string())
+                .on_hover_text(names.text("Read-only backup").to_string())
                 .clicked()
             {
                 *action = Some(BackupAction::Open(path.clone()));
+            }
+            if ui.add_enabled(backup.is_some() && current.is_some(),egui::Button::new(names.text("Compare all fields").into_owned())).clicked(){
+                *action=Some(BackupAction::Compare(path.clone()));
             }
             if ui
                 .button(format!("🗑 {}", names.text("Delete")))
@@ -560,6 +596,34 @@ impl BackupBrowser {
 mod tests {
     use super::*;
     use crate::ui::interface_language::InterfaceLanguage;
+
+    #[test]
+    fn backup_selection_cleanup_and_restore_are_scoped_to_one_slot() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = dir.path().join("run.sv");
+        let b = dir.path().join("run_2.sv");
+        for path in [&a, &b] {
+            std::fs::write(path, b"example").unwrap();
+        }
+        let first = save::create_backup(&a).unwrap();
+        let other = save::create_backup(&b).unwrap();
+        std::fs::remove_file(&b).unwrap();
+
+        let mut browser = BackupBrowser::default();
+        browser.show_for(Some(a.clone()));
+        assert_eq!(browser.sources, BTreeSet::from([a.clone(), b.clone()]));
+        assert_eq!(browser.selected.as_ref(), Some(&first));
+        browser.cleanup = Cleanup::KeepNewest(0);
+        assert_eq!(browser.select_cleanup_candidates(SystemTime::now()), 1);
+        assert_eq!(browser.checked().collect::<Vec<_>>(), [first.as_path()]);
+        browser.confirm_delete = Some(vec![first.clone()]);
+        browser.confirm_restore = Some((first, a));
+        browser.refresh(Some(b));
+        assert_eq!(browser.selected, Some(other));
+        assert!(browser.checked.is_empty());
+        assert!(browser.confirm_delete.is_none());
+        assert!(browser.confirm_restore.is_none());
+    }
 
     #[test]
     fn browser_previews_the_newest_backup_and_fits_the_screen() {

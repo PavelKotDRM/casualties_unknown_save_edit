@@ -54,14 +54,14 @@ pub struct FieldSpec {
 }
 
 /// A titled group of body fields.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct FieldGroup {
     /// Group title.
     pub title: &'static str,
     /// Icon shown before the title.
     pub icon: &'static str,
     /// Fields of the group in display order.
-    pub fields: &'static [FieldSpec],
+    pub fields: std::sync::Arc<[FieldSpec]>,
 }
 
 mod body;

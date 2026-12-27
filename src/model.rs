@@ -24,7 +24,7 @@ pub use inventory::{
 };
 pub use item_state::{
     ItemContentState, battery_capacity, item_content_state, remaining_uses, repair_and_charge_all,
-    set_battery_charge, set_remaining_uses, synchronize_item_state,
+    repair_selected, set_battery_charge, set_remaining_uses, synchronize_item_state,
 };
 pub use load::{
     CarryLoad, ContainerSpace, ItemWeights, PhysicalLoad, carry_load, container_space,
@@ -685,7 +685,9 @@ mod tests {
 
     #[test]
     fn unavailable_runtime_data_never_fabricates_an_edit() {
-        let _metadata = crate::game_data::runtime::scoped_for_test(Default::default());
+        let _metadata = crate::game_data::runtime::scoped_for_test(
+            crate::game_data::metadata::Metadata::default(),
+        );
         let mut data = doc();
         let before = data.clone();
         assert!(heal_limbs(&mut data, true).is_err());

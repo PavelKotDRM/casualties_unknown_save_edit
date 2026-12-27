@@ -157,12 +157,11 @@ fn add_effect_icons<'a>(
 
 pub(super) fn effect_moodle_icon_id(effect: &Effect) -> String {
     let field = effect_moodle_field(effect);
-    if let Some(statuses) = field.as_deref().and_then(|field| {
-        crate::game_data::runtime::metadata()
-            .moodles
-            .field_moodles
-            .get(field)
-    }) && let Some(status) = status_for_effect(effect, statuses)
+    let snapshot = crate::game_data::runtime::metadata();
+    if let Some(statuses) = field
+        .as_deref()
+        .and_then(|field| snapshot.moodles.field_moodles.get(field))
+        && let Some(status) = status_for_effect(effect, statuses)
     {
         return super::moodle_icon_id(status);
     }
@@ -343,7 +342,7 @@ pub(super) fn fmt_duration(names: Names, seconds: f32) -> String {
 }
 
 /// Label and save-format description of a stat an effect changes.
-pub(super) fn stat_label(names: Names, effect: &Effect) -> (String, Option<&'static FieldSpec>) {
+pub(super) fn stat_label(names: Names, effect: &Effect) -> (String, Option<FieldSpec>) {
     let stat = effect.stat.as_str();
     let field = match &effect.target {
         Target::Body => schema::body_field(stat),
@@ -351,7 +350,7 @@ pub(super) fn stat_label(names: Names, effect: &Effect) -> (String, Option<&'sta
         _ => schema::limb_field(stat),
     };
     if let Some(field) = field {
-        return (names.field(field), Some(field));
+        return (names.field(&field), Some(field));
     }
     let label = match (&effect.target, stat) {
         (Target::Component(c), "opiateAmount") if c == "Painkillers" => "Opioids",
@@ -431,6 +430,7 @@ pub(super) fn effect_line(names: Names, effect: &Effect) -> (String, Tone) {
     }
     if let Some(seconds) = effect.seconds {
         let template = match effect.change {
+            Change::Add(_) if effect.conditional => "per second for {time}",
             Change::Add(_) => "over {time}",
             _ => "for {time}",
         };

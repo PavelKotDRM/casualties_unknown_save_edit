@@ -37,7 +37,7 @@ pub(super) fn details(
         .unwrap_or("")
         .to_owned();
     let def = catalog::item(&id);
-    header(ui, names, &id, def);
+    header(ui, names, &id, def.as_ref());
     stats_panel(ui, data, index, &id, names, stats);
     let mut loc = Location::of(&item);
     if placement_controls(ui, data, names, stats, state, index, &mut loc) {
@@ -60,7 +60,7 @@ pub(super) fn details(
     };
     let metadata = crate::game_data::runtime::metadata();
     let original_components = edited_components.clone();
-    let content_state = model::item_content_state(&item, &edited_components, metadata);
+    let content_state = model::item_content_state(&item, &edited_components, &metadata);
     if let Err(error) = &content_state {
         ui.colored_label(colors::BAD, names.text(error));
     }
@@ -100,12 +100,12 @@ pub(super) fn details(
     }
     if edited_item["id"] == item["id"] {
         let components_changed = if let Some(comps) = edited_components.as_object_mut() {
-            components::components_editor(ui, comps, &mut edited_item, def, names)
+            components::components_editor(ui, comps, &mut edited_item, def.as_ref(), names)
         } else {
             raw::subtree(ui, "item_components", "Components", &mut edited_components)
         };
         if components_changed || synchronize || edited_item["condition"] != item["condition"] {
-            match model::synchronize_item_state(&mut edited_item, &mut edited_components, metadata)
+            match model::synchronize_item_state(&mut edited_item, &mut edited_components, &metadata)
             {
                 Ok(_) => changed = true,
                 Err(error) => {

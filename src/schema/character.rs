@@ -12,7 +12,7 @@ pub struct CharacterDef {
     pub height_multiplier: Option<f32>,
 }
 
-pub const CHARACTERS: RuntimeSlice<CharacterDef> = RuntimeSlice(|| &metadata().characters);
+pub const CHARACTERS: RuntimeSlice<CharacterDef> = RuntimeSlice(|data| &data.characters);
 
 /// Save keys of the identity rolled by `PlayerCamera.Start` for a new run.
 pub const IDENTITY_KEYS: [&str; 4] = ["cHeight", "cAge", "cId", "cVer"];
@@ -39,7 +39,7 @@ pub struct HoldSlotDef {
     pub icon: &'static str,
 }
 
-pub const HOLD_SLOTS: RuntimeSlice<HoldSlotDef> = RuntimeSlice(|| &metadata().hold_slots);
+pub const HOLD_SLOTS: RuntimeSlice<HoldSlotDef> = RuntimeSlice(|data| &data.hold_slots);
 
 /// A skill serialized by the installed game's `Skills` type.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -50,8 +50,8 @@ pub struct SkillDef {
     pub help: &'static str,
 }
 
-pub const SKILLS: RuntimeSlice<SkillDef> = RuntimeSlice(|| &metadata().skills);
-pub const LAYERS: RuntimeSlice<&str> = RuntimeSlice(|| &metadata().layers);
+pub const SKILLS: RuntimeSlice<SkillDef> = RuntimeSlice(|data| &data.skills);
+pub const LAYERS: RuntimeSlice<&str> = RuntimeSlice(|data| &data.layers);
 
 /// Evaluates the installed game's XP curve. Unknown curves are unavailable,
 /// rather than replaced with a curve from an older game version.

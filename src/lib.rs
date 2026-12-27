@@ -1,7 +1,7 @@
 //! # Casualties Unknown save editor
 //!
-//! A graphical editor for the save file of the game *Casualties Unknown*
-//! (`save.sv`), built with [egui](https://github.com/emilk/egui).
+//! A graphical editor for the save slots of *Casualties Unknown*
+//! (`*.sv`), built with [egui](https://github.com/emilk/egui).
 //!
 //! The crate is organised as follows:
 //!

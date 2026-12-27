@@ -155,6 +155,9 @@ impl GameEffects {
 impl Effect {
     pub(super) fn scaled(&self, factor: f32) -> Self {
         let change = match self.change {
+            // merge_timed keeps conditional additions per tick. The dose
+            // changes their duration, not the amount of each tick.
+            Change::Add(_) if self.conditional && self.seconds.is_some() => self.change,
             Change::Add(v) => Change::Add(v * factor),
             other => other,
         };

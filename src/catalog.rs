@@ -5,7 +5,7 @@
 //! Display names are loaded at runtime from the game's own language files
 //! (see [`crate::locale`]). Without game data both catalogues are empty.
 
-use crate::game_data::runtime::{RuntimeSlice, metadata};
+use crate::game_data::runtime::RuntimeSlice;
 
 /// Static description of an item prefab known to the game.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -22,12 +22,12 @@ pub struct ItemDef {
     pub capacity: f32,
 }
 
-pub const ITEMS: RuntimeSlice<ItemDef> = RuntimeSlice(|| &metadata().items);
-pub const LIQUIDS: RuntimeSlice<&str> = RuntimeSlice(|| &metadata().liquids);
+pub const ITEMS: RuntimeSlice<ItemDef> = RuntimeSlice(|data| &data.items);
+pub const LIQUIDS: RuntimeSlice<&str> = RuntimeSlice(|data| &data.liquids);
 
 /// Looks up an item definition by id.
-pub fn item(id: &str) -> Option<&'static ItemDef> {
-    ITEMS.snapshot().iter().find(|d| d.id == id)
+pub fn item(id: &str) -> Option<ItemDef> {
+    ITEMS.iter().find(|d| d.id == id)
 }
 
 /// Editor grouping of items. The game's own categories mix clothing,

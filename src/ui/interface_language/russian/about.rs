@@ -4,8 +4,8 @@ pub(super) fn translate(source: &str) -> Option<&'static str> {
         "Game version unknown" => Some("Версия игры неизвестна"),
         "Editor" => Some("Редактор"),
         "Editor version" => Some("Версия редактора"),
-        "The editor's built-in data matches this game version." => {
-            Some("Встроенные данные редактора соответствуют этой версии игры.")
+        "The editor was tested with this game version." => {
+            Some("Редактор проверен с этой версией игры.")
         }
         "The editor was made for game version {supported}; version {installed} may add characters, endings or settings it does not know yet. Names, descriptions and item stats are still read from the installed game." => {
             Some(

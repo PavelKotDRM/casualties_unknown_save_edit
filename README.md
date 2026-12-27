@@ -9,13 +9,14 @@ A desktop save editor and wiki for
 [**Casualties: Unknown**](https://store.steampowered.com/app/4576490/) by
 Orsoniks, written in Rust with [egui](https://github.com/emilk/egui).
 
-The game stores its run in `save.sv`, which is gzip-compressed JSON. The editor
-opens it, makes a backup, and shows the data as game-like views: gauges, a
-clickable body figure, skill bars, inventory cards and more. A raw JSON tree is
+Version **0.8.0** supports **Casualties: Unknown 1.1.0**. Each run has its own `.sv`
+file containing gzip-compressed JSON. Older `save.sv` files still work.
+The editor backs up the selected file and shows gauges, a clickable body
+figure, skill bars, inventory cards and more. A raw JSON tree is
 also available. Fields the editor does not recognise are kept unchanged, and an
 unmodified file is written back byte-for-byte identical.
-Opening or reloading a save does not count as an edit; the save prompt appears
-only when the document has unsaved changes.
+The save prompt appears only when the document has unsaved changes, including
+unapplied edits in the raw JSON text view.
 
 ## Contents
 
@@ -89,6 +90,32 @@ only when the document has unsaved changes.
 
 ### Tools
 
+- **Save slots** (*File → Save slots…*). Browse the game's `.sv` files, newest
+  first, with character, ID, layer, run time, modification date and filename.
+  Search, mark favourites and sort by date, name, layer or time played.
+  **Rename slot** sets a local display name, keeping the game's filename
+  and backup history intact. **Duplicate disk version** copies the last
+  saved bytes into a fresh slot. Use **Save as…** to include pending edits.
+  An unreadable slot is flagged individually. Browsing creates no backups.
+- **Changes and comparison** (*Tools*). Review edits since the last save,
+  search by field or value and revert individual changes. A structural edit
+  to inventory or limbs is reverted together with its component data.
+  Compare a second file, slot or backup without switching the open document.
+- **Save diagnostics** (*Tools*). Open the issue count in the status bar to
+  inspect fields. Invalid field types can block a write. Optional repairs
+  include adding missing settings or recipes, removing duplicate settings
+  and bringing item condition back into range. Each repair can be undone.
+- **Character presets** (*Tools*). Save a named selection of skills, health
+  and limbs, or equipment and contents. Applying a preset opens the change
+  list for review. Health capture uses the installed game's field definitions.
+- **Crafting planner** (*Tools*). Check recipes against the open inventory,
+  including unsaved edits. See missing ingredients, condition and liquid
+  requirements, and intelligence thresholds. The planner excludes favourites
+  and items on the ground. It never consumes items.
+- **Check for updates** (*Tools*). Press **Check now** to request the latest
+  stable version from GitHub Releases. Only the version check uses the
+  network here. You choose whether to open the release page and download a
+  build. The editor sends no saves or settings and installs nothing.
 - **New save wizard** (*File → New save…*). Pick a game-defined world preset or
   customise every setting, choose the starting layer (limited to layers already
   reached in the game) and configure the character (limited to unlocked
@@ -117,24 +144,26 @@ only when the document has unsaved changes.
   Unknown fields fall back to readable names. Effect colours use game-derived
   healthy bounds and status guards. Ambiguous changes, such as raising an already
   unknown body temperature, remain neutral.
-- **Backups** (*File → Backups…*). A timestamped copy goes to a
-  `SaveEditorBackups` folder next to the save whenever a file is opened,
-  restored over or overwritten after an outside change. The browser compares any
-  backup with the current save, restores it after confirmation, opens or deletes
-  it, and cleans up several at once (keep the newest *N*, or older than *N*
-  days). Restore also works if the original save is missing; an existing save
-  is backed up before replacement. The list includes all files in that folder;
-  check the backup and destination shown in the confirmation. Unsaved edits can
-  be saved or discarded; apply or revert unapplied raw text edits before
-  restoring.
+- **Backups** (*File → Backups…*). A timestamped copy goes to
+  `SaveEditorBackups` next to the save when a slot is opened, restored over
+  or overwritten after an outside change. *Save as…* also backs up an existing
+  destination. Choose the original slot under *Restore target* to compare,
+  restore or clean up its backups, even if the game has removed the slot.
+  Bulk selection and cleanup apply only to that slot. Check the destination
+  in the restore confirmation. Apply or revert raw text edits before restoring.
+  Opening a backup is read-only. Choose **Edit a separate copy…** to work
+  on a new file.
 - **Automatic refresh.** Every 5 seconds the editor re-reads what the game can
-  change: unlocks, endings, achievements, backups and the game installation. An
-  unmodified save that changes on disk is reloaded; an edited one is left alone
-  with a warning. Toggle it in *Game data → Refresh data automatically*;
+  change, including the visible slot list, unlocks, endings, achievements,
+  backups and game installation. An unmodified save that changes on disk is
+  reloaded. Pending edits, including raw JSON drafts, are kept with a warning.
+  Toggle this in *Game data → Refresh data automatically*.
   *Refresh now* (F5) always works.
-- **Undo / redo** (Ctrl+Z / Ctrl+Y), with protection for unsaved changes.
+- **Undo / redo** (Ctrl+Z / Ctrl+Y). History keeps up to 200 edits as
+  changes to fields and collections.
 - **Import / export** of a pretty-printed JSON copy (*File → Export JSON…* /
-  *Import JSON…*).
+  *Import JSON…*). Export to a separate file. The editor protects the open
+  document and `.sv` slots from being overwritten by a JSON export.
 - **Version information.** The status bar shows the editor and game versions.
   *Help → About* lists the editor build, the game version it was made for, and
   the installed game's version, Unity version, Steam build, folder and size. A ⚠
@@ -144,6 +173,10 @@ only when the document has unsaved changes.
 
 ### Game data
 
+- **Background loading.** The editor reads game data on a worker thread.
+  The asset readers share one Unity index per load. Switching installations
+  discards outdated results and releases the previous metadata snapshot
+  once all views have finished using it.
 - **Real names** of items, liquids and settings in any game language, read from
   the game's `Lang/*.json` files.
 - **Readable health indicators.** Vital signs, health and limb fields use
@@ -170,12 +203,11 @@ only when the document has unsaved changes.
 
 ### Download
 
-Ready-made builds for Windows, Linux and macOS are attached to each
+Ready-made builds for Windows and Linux are attached to each
 [release](https://github.com/PavelKotDRM/casualties_unknown_save_edit/releases).
-The release notes include VirusTotal analysis links for the published
-executables. The reports may still be processing after submission, so check the
-linked analysis rather than treating submission as a clean verdict. Every CI run
-also uploads build artifacts.
+The release notes include VirusTotal analysis links for published executables.
+Reports may still be processing after submission. Every CI run also uploads
+build artifacts.
 
 ### Build from source
 
@@ -184,7 +216,7 @@ the development packages first (Debian/Ubuntu names: `pkg-config
 libfontconfig1-dev libwayland-dev libxkbcommon-dev`).
 
 ```sh
-cargo build --release
+cargo build --release --locked
 ```
 
 The executable is `target/release/cu_save_editor` (`cu_save_editor.exe` on
@@ -192,28 +224,44 @@ Windows). API documentation is available with `cargo doc --open`.
 
 ### Editing a save
 
-1. In the game, use **Save & Quit**. The game deletes `save.sv` as soon as a run
-   is loaded, so edit the save only while no run is loaded.
-2. Start the editor. It opens the default save automatically (see
-   [Platforms](#platforms)). You can also pass a path on the command line or use
-   *File → Open…* (Ctrl+O).
-3. Make your changes and press **Save** (Ctrl+S).
+1. In the game, use **Save & Quit**. Loading a run removes its slot. Saving
+   again creates a new file, so finish the run session before editing.
+2. Start the editor. A single slot opens automatically. For multiple slots,
+   select a run on the welcome screen or under *File → Save slots…*. You can
+   also pass a path on the command line or use *File → Open…* (Ctrl+O).
+3. Make your changes and press **Save** (Ctrl+S). If the file changed on
+   disk, load the disk version and discard your edits, save a separate file
+   or explicitly overwrite the disk version with a backup. A missing slot
+   also requires confirmation before the editor recreates it.
 4. Load the run in the game.
 
-To start from scratch, use *File → New save…* and save the result as `save.sv`
-in the game's save folder. Defaults come from the installed game; generated
-identity fields use the lower bounds of the game's random ranges and can be
-edited before saving.
+To start from scratch, use *File → New save…* and keep the suggested unique
+`.sv` filename in the [game's save folder](#platforms). The editor reads
+defaults from the installed game and rolls editable identity fields within
+the game's ranges. New saves include the complete recipe table.
 
-Editor settings (game folder, languages, automatic refresh, spoiler reveals) are stored in
-`cu_save_editor/config.json` in the system configuration folder: `%APPDATA%` on
-Windows, `~/.config` on Linux and `~/Library/Application Support` on macOS.
+For older saves, the *Run* tab can append missing settings and recipes using
+the installed game's defaults. In 1.1.0 these include the layer 5 threat
+count and three new recipes. Existing values and learned recipes are kept.
+Opening a save alone never upgrades it.
+
+Editor settings, local slot names, favourites and character presets live in
+`cu_save_editor/config.json` in the system configuration folder (`%APPDATA%`
+on Windows, `~/.config` on Linux and `~/Library/Application Support` on macOS).
+The editor replaces the file atomically and can recover the previous valid
+settings from `config.json.bak`. Both files can contain the sections of
+your save that you selected for presets.
 
 ## Inventory and weight
 
+Search by item ID, name or custom label. Select individual rows or all
+matches to mark favourites, clear favourites or repair selected items.
+Drag an item's handle onto a slot to preview whether it fits. The editor
+checks placement before moving an item and keeps container contents together.
+
 Adding an item uses readable hand/body-slot labels and includes game-defined
-liquid contents (including medicines and drinks), installed batteries, and
-ammunition component defaults from resource prefabs. Empty-by-default containers
+liquid contents (including medicines and drinks), installed batteries, flare
+activation state and ammunition defaults from resource prefabs. Empty-by-default containers
 stay empty; weapons are not automatically loaded beyond their game defaults.
 Contents remain editable in the item details. Liquid fill levels are included
 when checking whether a new item fits inside a container.
@@ -302,7 +350,7 @@ everything specific to an operating system is kept in `src/platform.rs`.
 
 | | Windows | Linux / Steam Deck (Proton) |
 | --- | --- | --- |
-| Save | `%USERPROFILE%\AppData\LocalLow\Orsoniks\CasualtiesUnknown\save.sv` | the same path inside the Proton prefix, `steamapps/compatdata/4576490/pfx/drive_c/users/steamuser/…` |
+| Save slots | `%USERPROFILE%\AppData\LocalLow\Orsoniks\CasualtiesUnknown\*.sv` | the same path inside the Proton prefix, `steamapps/compatdata/4576490/pfx/drive_c/users/steamuser/…` |
 | Game folder | from `Player.log` or the Steam libraries | from the Steam libraries (native, `~/.local/share/Steam`, Flatpak) |
 | Unlocks and endings | read and changed | read and changed in the prefix (close the game first) |
 
@@ -352,7 +400,7 @@ see.
 
 Put UTF-8 `.json` files in the `cu_save_editor/languages` folder of the system
 configuration folder (create it if necessary). See
-[`examples/interface-language.json`](examples/interface-language.json) for the
+[`examples/interface-language-template.json`](examples/interface-language-template.json) for the
 format:
 
 - `code`: a unique code of ASCII letters, digits and hyphens (`en` and `ru` are
@@ -404,7 +452,8 @@ the status bar.
 | `src/diagnostics.rs` | Redaction, error log, problem reports and crash reports. |
 | `src/interface_packs.rs` | External interface language packs. |
 | `src/ui/` | The egui views: tabs, wiki, About, backups, achievements, problem reports. |
-| `src/app.rs`, `src/app/` | Application shell, configuration, history, file operations and windows. |
+| `src/app.rs`, `src/app/` | Application shell, background loading, configuration, history, file operations and windows. |
+| `src/app/tools/` | Save comparison, diagnostics, presets, crafting planner and manual update checks. |
 
 ### Updating for a new game version
 
@@ -419,30 +468,37 @@ below).
 ### Testing
 
 ```sh
-cargo fmt --check
-cargo clippy --all-targets -- -D warnings
-cargo test
+cargo fmt --all --check
+cargo clippy --all-targets --locked -- -D warnings
+cargo test --locked
 ```
 
-`tests/real_save.rs` round-trips `Exemple/save.sv` if it is present. To also
-check item stats, the game version and the settings keys against an installed
-game, set `CU_GAME_DIR` to the game folder before running `cargo test`. Tests
-that need the game or a save are skipped otherwise.
+The synthetic scenarios in `tests/offline_workflow.rs` use temporary files.
+They cover external writes, invalid data, comparison, duplication and
+restoration without a local installation. The live GitHub check is opt-in
+with `cargo test --locked --lib github_release_smoke_test -- --ignored`.
+
+`tests/real_save.rs` round-trips `Exemple/save.sv` if it is present. Set
+`CU_GAME_DIR` to the 1.1.0 installation before running `cargo test` to check
+the catalogue, settings, new-save defaults and older save compatibility.
+Tests that need the game or a save are skipped otherwise. Slot discovery,
+switching, backup isolation and file writes are tested in temporary folders.
 
 ### CI/CD and releases
 
 - [`ci.yml`](.github/workflows/ci.yml) checks formatting, then runs Clippy
   (warnings are errors), the tests and a release build on Windows, Linux and
-  macOS for every push to `main` and every pull request. The executables are
-  uploaded as artifacts.
+  macOS. It runs manually or on pushes to `main` and pull requests that touch
+  the Cargo files, build script, source, tests or CI workflow. The executables
+  are uploaded as artifacts.
 - [`release.yml`](.github/workflows/release.yml) runs when a `v*` tag is pushed.
   It checks that the tag matches the version in `Cargo.toml`, builds and
   packages the enabled platforms in its build matrix with build provenance attestations, and publishes
   a GitHub release with generated notes:
 
   ```sh
-  git tag v0.2.0
-  git push origin v0.2.0
+  git tag v0.8.0
+  git push origin v0.8.0
   ```
 
 - Public release executables are submitted through

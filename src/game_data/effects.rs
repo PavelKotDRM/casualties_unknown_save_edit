@@ -119,6 +119,24 @@ mod tests {
     }
 
     #[test]
+    fn a_partial_dose_shortens_a_conditional_operation_without_scaling_each_tick() {
+        let mut tick = Out {
+            conditional: true,
+            ..Default::default()
+        };
+        tick.add(
+            Target::Body,
+            "temperature",
+            RawChange::Add(Lin::constant(-0.2)),
+        );
+        let mut out = Out::default();
+        out.merge_timed(tick, Lin::constant(15.0));
+        let effect = out.effects()[0].scaled(0.5);
+        assert_eq!(effect.seconds, Some(7.5));
+        assert_eq!(effect.change, Change::Add(-0.2));
+    }
+
+    #[test]
     fn timed_operations_total_their_ticks() {
         let mut tick = Out::default();
         let step = RawChange::Add(Lin::constant(-4.5));

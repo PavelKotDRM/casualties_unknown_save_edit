@@ -135,7 +135,7 @@ jobs:
         run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes
       - name: Submit public release executables to VirusTotal
         id: virustotal
-        uses: crazy-max/ghaction-virustotal@v5.0.0
+        uses: crazy-max/ghaction-virustotal@v5.1.0
         with:
           vt_api_key: ${{ secrets.VT_API_KEY }}
           # A large executable uses an upload-URL request as well as the upload.

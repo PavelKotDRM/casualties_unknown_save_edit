@@ -5,6 +5,7 @@ mod endings;
 mod general;
 mod health;
 mod inventory;
+mod tools;
 mod wiki;
 
 pub(super) fn translate(source: &str) -> Option<&'static str> {
@@ -16,4 +17,5 @@ pub(super) fn translate(source: &str) -> Option<&'static str> {
         .or_else(|| wiki::translate(source))
         .or_else(|| endings::translate(source))
         .or_else(|| about::translate(source))
+        .or_else(|| tools::translate(source))
 }

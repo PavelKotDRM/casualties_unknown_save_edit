@@ -316,6 +316,7 @@ pub(super) fn translate(source: &str) -> Option<&'static str> {
         "off" => Some("выкл"),
         "≈{kcal} kcal" => Some("≈{kcal} ккал"),
         "over {time}" => Some("за {time}"),
+        "per second for {time}" => Some("в секунду в течение {time}"),
         "for {time}" => Some("на {time}"),
         "whole item" => Some("весь предмет"),
         "Unlock state unknown" => Some("Состояние открытия неизвестно"),

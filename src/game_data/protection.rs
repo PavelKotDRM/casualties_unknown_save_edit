@@ -1,7 +1,7 @@
 //! Protection inputs from the installed game and resource prefabs.
 
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
+use unity_rs_core::studio::Studio;
 
 use dotscope::CilObject;
 
@@ -19,7 +19,7 @@ pub struct ProtectionData {
 }
 
 pub(super) fn load(
-    data_dir: &Path,
+    studio: &Studio,
     assembly: &CilObject,
     metadata: &metadata::Metadata,
     items: &HashMap<String, ItemStats>,
@@ -74,7 +74,7 @@ pub(super) fn load(
         .filter(|(_, item)| item.wearable)
         .map(|(id, _)| id.clone())
         .collect();
-    let prefabs = assets::protection_prefabs(data_dir, assembly, &ids)?;
+    let prefabs = assets::protection_prefabs(studio, assembly, &ids)?;
     let defaults = metadata::constructor_defaults(&reader, "ItemInfo");
     let insulation_method = reader
         .method("Body", "GetTotalInsulation")

@@ -52,7 +52,7 @@ pub(in crate::ui::wiki) fn run_settings(names: Names) -> Vec<Entry> {
 /// Formats a run-setting value the way the game's settings screen shows it.
 pub(super) fn format_setting(names: Names, id: &str, value: &Value) -> String {
     let def = schema::run_setting(id);
-    match (value, def.map(|d| d.kind)) {
+    match (value, def.as_ref().map(|d| &d.kind)) {
         (Value::Bool(on), _) => names.text(if *on { "On" } else { "Off" }).into_owned(),
         (Value::Number(n), Some(RunSettingKind::Dropdown(_))) => {
             names.run_setting_option(id, n.as_u64().unwrap_or(0) as usize)

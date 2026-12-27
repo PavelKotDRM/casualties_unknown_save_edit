@@ -54,10 +54,7 @@ pub(super) fn translate(source: &str) -> Option<&'static str> {
         "Write the save (Ctrl+S)" => Some("Записать сохранение (Ctrl+S)"),
         "Redo (Ctrl+Y)" => Some("Повторить (Ctrl+Y)"),
         "Undo (Ctrl+Z)" => Some("Отменить (Ctrl+Z)"),
-        "backup:" => Some("копия:"),
         "Casualties Unknown — Save Editor" => Some("Casualties Unknown — редактор сохранений"),
-        "Save found:" => Some("Найдено сохранение:"),
-        "No save at" => Some("Нет сохранения по адресу"),
         "Open another file…" => Some("Открыть другой файл…"),
         "Restoring a backup discards your unsaved changes. Save them first?" => {
             Some("Восстановление копии отменит несохранённые изменения. Сначала сохранить их?")
@@ -72,9 +69,6 @@ pub(super) fn translate(source: &str) -> Option<&'static str> {
         }
         "Replace the current save with this backup (the current file is backed up first)" => {
             Some("Заменить текущее сохранение этой копией (текущий файл будет сохранён отдельно)")
-        }
-        "Open the backup itself for viewing/editing" => {
-            Some("Открыть копию для просмотра или редактирования")
         }
         "Backups of" => Some("Копии файла"),
         "Select all" => Some("Выбрать все"),
@@ -184,9 +178,9 @@ pub(super) fn translate(source: &str) -> Option<&'static str> {
         "yes" => Some("да"),
         "unknown date" => Some("дата неизвестна"),
         "Casualties Unknown Save Editor" => Some("Редактор сохранений Casualties Unknown"),
-        "Edits save.sv (gzip-compressed JSON). Unknown fields are preserved as-is." => {
-            Some("Редактирует save.sv (JSON в gzip). Неизвестные поля сохраняются без изменений.")
-        }
+        "Edits .sv save slots (gzip-compressed JSON). Unknown fields are preserved as-is." => Some(
+            "Редактирует слоты сохранений .sv (JSON в gzip). Неизвестные поля сохраняются без изменений.",
+        ),
         "Item, limb and setting names are read from the game's own language files." => {
             Some("Названия предметов, конечностей и настроек берутся из языковых файлов игры.")
         }

@@ -1,13 +1,12 @@
 use super::{FieldGroup, FieldSpec};
-use crate::game_data::runtime::{RuntimeSlice, metadata};
+use crate::game_data::runtime::RuntimeSlice;
 
 /// Serialized scalar body fields discovered from `[JsonProperty]` metadata.
 /// Unknown bounds are deliberately unbounded, not guessed from an old build.
-pub const BODY_GROUPS: RuntimeSlice<FieldGroup> = RuntimeSlice(|| &metadata().body_groups);
+pub const BODY_GROUPS: RuntimeSlice<FieldGroup> = RuntimeSlice(|data| &data.body_groups);
 
-pub fn body_field(key: &str) -> Option<&'static FieldSpec> {
+pub fn body_field(key: &str) -> Option<FieldSpec> {
     BODY_GROUPS
         .into_iter()
-        .flat_map(|group| group.fields)
-        .find(|field| field.key == key)
+        .find_map(|group| group.fields.iter().find(|field| field.key == key).copied())
 }

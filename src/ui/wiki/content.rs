@@ -48,6 +48,7 @@ pub(super) fn entries(section: Section, sources: &Sources) -> Vec<Entry> {
         Section::Endings => characters::endings(sources),
         Section::Skills => characters::skills(sources.names),
         Section::Body => schema::BODY_GROUPS
+            .snapshot()
             .iter()
             .flat_map(|group| {
                 group

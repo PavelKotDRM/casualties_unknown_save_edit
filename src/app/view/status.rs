@@ -6,29 +6,73 @@ impl EditorApp {
         let language =
             InterfaceLanguage::from_code(Some(&self.config.interface_language), pack.as_deref());
         ui.horizontal(|ui| {
+            if self.loading.is_some() {
+                ui.spinner();
+                ui.weak(language.text("Reading game data…").into_owned());
+            }
+            let mut choose_slot = false;
             if let Some(file) = &self.save {
-                let dirty = file.data != self.clean;
-                if dirty {
-                    ui.colored_label(colors::WARN, format!("● {}", language.text("modified")));
+                if self.disk_seen == Some(None) {
+                    choose_slot = ui
+                        .button(RichText::new(language.text("File missing")).color(colors::WARN))
+                        .on_hover_text(language.text("Save slots…").to_string())
+                        .clicked();
+                } else if self.is_dirty() {
+                    if ui
+                        .button(
+                            RichText::new(format!("● {}", language.text("modified")))
+                                .color(colors::WARN),
+                        )
+                        .on_hover_text(language.text("Changes and comparison").into_owned())
+                        .clicked()
+                    {
+                        self.tools.show_changes();
+                    }
                 } else {
                     ui.colored_label(colors::GOOD, format!("✔ {}", language.text("saved")));
                 }
+                if !self.tools.issues.is_empty() {
+                    let color = if self.tools.issues.iter().any(|issue| issue.blocking) {
+                        colors::BAD
+                    } else {
+                        colors::WARN
+                    };
+                    if ui
+                        .small_button(
+                            RichText::new(format!("⚠ {}", self.tools.issues.len())).color(color),
+                        )
+                        .on_hover_text(language.text("Save diagnostics").into_owned())
+                        .clicked()
+                    {
+                        self.tools.panel = Some(tools::Panel::Checks);
+                    }
+                }
                 ui.separator();
-                ui.label(RichText::new(file.path.display().to_string()).monospace())
-                    .on_hover_text(language.text("Current file").to_string());
+                let filename = file.path.file_name().unwrap_or_default().to_string_lossy();
+                let label = self
+                    .config
+                    .slot_names
+                    .get(file.path.to_string_lossy().as_ref())
+                    .map_or(filename.as_ref(), String::as_str);
+                ui.add(egui::Label::new(RichText::new(label).monospace()).truncate())
+                    .on_hover_text(format!(
+                        "{}\n{}",
+                        language.text("Current file"),
+                        file.path.display()
+                    ));
                 ui.weak(match file.format {
                     SaveFormat::Gzip => "gzip",
                     SaveFormat::PlainJson => "plain JSON",
                 });
                 if let Some(b) = &self.last_backup {
                     ui.separator();
-                    ui.weak(language.text("backup:").to_string())
+                    ui.weak(format!("🗄 {}", language.text("Backup")))
                         .on_hover_text(b.display().to_string());
-                    ui.weak(
-                        b.file_name()
-                            .map_or(String::new(), |n| n.to_string_lossy().into_owned()),
-                    );
                 }
+            }
+            if choose_slot {
+                self.refresh_slots();
+                self.slot_picker_open = true;
             }
             let mut report = None;
             if let Some((text, level, at)) = &self.status {
@@ -47,7 +91,12 @@ impl EditorApp {
                     {
                         report = Some(text.clone());
                     }
-                    ui.colored_label(color, text).on_hover_text(text);
+                    let width = (ui.available_width() - 175.0).max(40.0);
+                    ui.add_sized(
+                        [width, ui.spacing().interact_size.y],
+                        egui::Label::new(RichText::new(text).color(color)).truncate(),
+                    )
+                    .on_hover_text(text);
                 }
             }
             if let Some(title) = report {

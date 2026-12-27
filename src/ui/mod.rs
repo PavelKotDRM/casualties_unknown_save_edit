@@ -38,10 +38,14 @@ pub const LABEL_WIDTH: f32 = 190.0;
 
 /// Reports an edit failure to the application and indicates whether it succeeded.
 pub fn operation_result(ui: &egui::Ui, result: Result<(), String>) -> bool {
+    operation_result_from_ctx(ui.ctx(), result)
+}
+
+fn operation_result_from_ctx(ctx: &egui::Context, result: Result<(), String>) -> bool {
     match result {
         Ok(()) => true,
         Err(error) => {
-            ui.ctx().data_mut(|data| {
+            ctx.data_mut(|data| {
                 data.insert_temp(egui::Id::unique("model_operation_error"), error);
             });
             false
@@ -64,7 +68,7 @@ mod tests {
                 body_groups: vec![schema::FieldGroup {
                     title: "Body",
                     icon: "",
-                    fields: &[
+                    fields: std::sync::Arc::from([
                         schema::FieldSpec {
                             key: "bloodOxygen",
                             label: "bloodOxygen",
@@ -85,7 +89,7 @@ mod tests {
                             unit: "",
                             good: schema::Good::Neutral,
                         },
-                    ],
+                    ]),
                 }],
                 ..Default::default()
             });

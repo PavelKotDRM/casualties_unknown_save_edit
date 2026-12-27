@@ -2,6 +2,7 @@
 //! container contents, an item details editor and an "add item" catalogue.
 
 mod add;
+mod batch;
 mod details;
 mod list;
 mod location;
@@ -29,6 +30,7 @@ pub use crate::model::placement::{
 pub struct InventoryState {
     /// Selected item index.
     pub selected: Option<usize>,
+    batch: batch::Batch,
     /// Whether the "add item" window is open.
     pub add_open: bool,
     /// Search text of the catalogue.
@@ -49,6 +51,7 @@ pub struct InventoryState {
 
 /// Action requested by an item row.
 enum RowAction {
+    Move(usize, Location),
     Select(usize),
     Up(usize),
     Down(usize),
@@ -228,7 +231,8 @@ pub fn show(
     });
     ui.separator();
 
-    let mut action = None;
+    changed |= state.batch.show(ui, data, names);
+    let mut action = batch::drop_targets(ui, data, names, stats);
     ui.horizontal_top(|ui| {
         let list_width = (ui.available_width() * 0.5).max(380.0);
         ui.vertical(|ui| {
@@ -237,7 +241,7 @@ pub fn show(
                 .id_salt("inv_list")
                 .auto_shrink(false)
                 .show(ui, |ui| {
-                    action = list::item_list(ui, data, names, stats, state.selected);
+                    action = list::item_list(ui, data, names, stats, state).or(action.take());
                 });
         });
         ui.separator();
@@ -261,11 +265,22 @@ pub fn show(
     if state.add_open {
         changed |= add::add_window(ui, data, names, stats, state);
     }
+    if changed {
+        state.batch.checked.clear();
+    }
     changed
 }
 
 fn apply_action(data: &mut Value, state: &mut InventoryState, action: RowAction) -> bool {
     match action {
+        RowAction::Move(i, loc) => {
+            if let Some(new) = model::move_to_location(data, i, &loc) {
+                state.selected = Some(new);
+                true
+            } else {
+                false
+            }
+        }
         RowAction::Select(i) => {
             state.selected = Some(i);
             false

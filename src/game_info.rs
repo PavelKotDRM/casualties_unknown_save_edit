@@ -1,10 +1,7 @@
 //! Information about the installed game: its version, engine and Steam build.
 //!
-//! The editor's knowledge of the game (characters, endings, layers, items,
-//! world settings) is ported from a specific release, recorded in
-//! [`SUPPORTED_GAME_VERSION`]. When the installed game reports another
-//! version, the interface warns that new content may be missing; data read at
-//! runtime (names, descriptions, item stats) still follows the installation.
+//! The readers are tested against [`SUPPORTED_GAME_VERSION`]. The catalogue
+//! and schemas are always read from the selected installation.
 
 use std::collections::HashMap;
 use std::fs;
@@ -12,9 +9,8 @@ use std::path::{Path, PathBuf};
 
 use crate::locale::DATA_DIR;
 
-/// Game release the editor's built-in data was taken from. Update it together
-/// with the tables in [`crate::schema`] after checking a new game version.
-pub const SUPPORTED_GAME_VERSION: &str = "1.0.2";
+/// Game release verified against the save format and metadata readers.
+pub const SUPPORTED_GAME_VERSION: &str = "1.1.0";
 
 /// What the editor knows about the installed game.
 #[derive(Debug, Clone, Default)]
@@ -224,8 +220,8 @@ mod tests {
             Compatibility::Supported
         );
         assert_eq!(
-            info(Some("1.1.0")).compatibility(),
-            Compatibility::Different("1.1.0".into())
+            info(Some("1.0.2")).compatibility(),
+            Compatibility::Different("1.0.2".into())
         );
         assert_eq!(info(None).compatibility(), Compatibility::Unknown);
     }

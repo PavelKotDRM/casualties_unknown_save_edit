@@ -186,7 +186,7 @@ pub fn carry_load(data: &Value, stats: &HashMap<String, ItemStats>) -> Option<Ca
         }
     }
     if let Some(preset) = metadata().presets.first() {
-        for &(key, value) in preset.overrides {
+        for &(key, value) in preset.overrides.iter() {
             if let Some(value) = value.to_json().as_f64() {
                 fields.insert(key.into(), value as f32);
             }
@@ -259,7 +259,12 @@ pub fn carry_load(data: &Value, stats: &HashMap<String, ItemStats>) -> Option<Ca
 
 fn item_condition(item: &Value) -> f32 {
     item.get("condition")
-        .or_else(|| metadata().item_defaults.get("condition"))
         .and_then(Value::as_f64)
+        .or_else(|| {
+            metadata()
+                .item_defaults
+                .get("condition")
+                .and_then(Value::as_f64)
+        })
         .map_or(f32::NAN, |value| value as f32)
 }

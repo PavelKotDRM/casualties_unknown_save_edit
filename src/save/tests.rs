@@ -12,6 +12,172 @@ fn sample() -> Value {
 }
 
 #[test]
+fn slot_discovery_includes_legacy_and_guid_runs_in_game_order() {
+    let dir = tempfile::tempdir().unwrap();
+    let slots = || SaveSlots::discover(Some(dir.path().to_owned()));
+    assert!(slots().entries.is_empty());
+    let legacy = dir.path().join(SAVE_FILE_NAME);
+    let mut run = sample();
+    run["cId"] = json!(123);
+    let bytes = encode(&run, SaveFormat::Gzip);
+    fs::write(&legacy, &bytes).unwrap();
+    fs::File::options()
+        .write(true)
+        .open(&legacy)
+        .unwrap()
+        .set_modified(SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(86400))
+        .unwrap();
+    fs::write(dir.path().join("settings.json"), &bytes).unwrap();
+    fs::write(dir.path().join("interrupted.sv.tmp"), &bytes).unwrap();
+    fs::create_dir(dir.path().join("folder.sv")).unwrap();
+    assert_eq!(slots().single_path(), Some(legacy.as_path()));
+    assert!(!backup_dir(&legacy).exists());
+
+    let name = new_slot_name();
+    let guid = uuid::Uuid::parse_str(name.strip_suffix(".sv").unwrap()).unwrap();
+    assert_eq!(guid.get_version_num(), 4);
+    assert_ne!(name, new_slot_name());
+    let current = dir.path().join(name);
+    fs::write(&current, &bytes).unwrap();
+    create_backup(&legacy).unwrap();
+    let snapshot = slots();
+    assert!(snapshot.error.is_none());
+    assert!(snapshot.single_path().is_none());
+    assert_eq!(snapshot.entries.len(), 2);
+    assert_eq!(snapshot.entries[0].path, current);
+    assert_eq!(snapshot.entries[1].path, legacy);
+    assert_eq!(
+        snapshot.entries[0].summary.as_ref().unwrap().character_id,
+        Some(123)
+    );
+
+    let broken = dir.path().join("broken.SV");
+    fs::write(&broken, b"broken").unwrap();
+    let mut snapshot = slots();
+    assert_eq!(snapshot.entries.len(), 3);
+    assert_eq!(
+        snapshot
+            .entries
+            .iter()
+            .filter(|s| s.summary.is_err())
+            .count(),
+        1
+    );
+    fs::write(&broken, &bytes).unwrap();
+    fs::remove_file(&current).unwrap();
+    snapshot.refresh();
+    assert_eq!(snapshot.entries.len(), 2);
+    assert!(
+        snapshot
+            .entries
+            .iter()
+            .all(|slot| slot.summary.is_ok() && slot.path != current)
+    );
+    assert_eq!(list_backups(&legacy).len(), 1);
+}
+
+#[test]
+fn duplicate_slot_is_independent_and_preserves_original_bytes() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("save.sv");
+    let bytes = encode(&sample(), SaveFormat::Gzip);
+    fs::write(&source, &bytes).unwrap();
+    let copy = duplicate_slot(&source).unwrap();
+    assert_ne!(copy, source);
+    assert_eq!(fs::read(&copy).unwrap(), bytes);
+    fs::write(copy, b"other").unwrap();
+    assert_eq!(fs::read(&source).unwrap(), bytes);
+}
+
+#[test]
+fn save_as_preserves_exact_source_bytes_and_backs_up_the_destination() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("source.sv");
+    let target = dir.path().join("other.sv");
+    let mut gzip = encode(&sample(), SaveFormat::Gzip);
+    gzip[4..8].copy_from_slice(&12345678_u32.to_le_bytes());
+    let mut plain = b"\xef\xbb\xbf".to_vec();
+    plain.extend(to_pretty_json(&sample()).as_bytes());
+    for (bytes, format) in [(gzip, SaveFormat::Gzip), (plain, SaveFormat::PlainJson)] {
+        fs::write(&source, &bytes).unwrap();
+        fs::write(&target, b"old slot").unwrap();
+        let mut file = SaveFile::load(&source).unwrap();
+        let before = fs::metadata(&source).unwrap().modified().unwrap();
+        assert_eq!(file.write().unwrap(), None);
+        assert_eq!(fs::metadata(&source).unwrap().modified().unwrap(), before);
+        let backup = file.write_as(&target, format).unwrap().unwrap();
+        assert_eq!(backup_source(&backup).unwrap(), target);
+        assert_eq!(fs::read(backup).unwrap(), b"old slot");
+        assert_eq!(fs::read(&source).unwrap(), bytes);
+        assert_eq!(fs::read(&target).unwrap(), bytes);
+        assert_eq!(file.path, target);
+        assert!(!file.changed_on_disk());
+    }
+}
+
+#[test]
+fn json_export_cannot_overwrite_a_slot_or_the_open_json() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("input.json");
+    let slot = dir.path().join("other.SV");
+    let export = dir.path().join("copy.json");
+    let original = encode(&sample(), SaveFormat::PlainJson);
+    fs::write(&source, &original).unwrap();
+    fs::write(&slot, b"another run").unwrap();
+    let mut file = SaveFile::load(&source).unwrap();
+    file.data["runTime"] = json!(44);
+    assert!(file.export_json(&source).is_err());
+    assert!(file.export_json(&slot).is_err());
+    file.export_json(&export).unwrap();
+    assert_eq!(fs::read(slot).unwrap(), b"another run");
+    assert_eq!(fs::read(source).unwrap(), original);
+    assert_eq!(
+        fs::read_to_string(export).unwrap(),
+        to_pretty_json(&file.data)
+    );
+    assert!(!file.changed_on_disk());
+}
+
+#[test]
+fn unsafe_edits_and_colliding_temporary_files_cannot_replace_the_run() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("slot.sv");
+    let bytes = encode(&sample(), SaveFormat::Gzip);
+    fs::write(&path, &bytes).unwrap();
+    let mut file = SaveFile::load(&path).unwrap();
+    file.data["itemComponents"] = json!([]);
+    assert!(matches!(file.write(), Err(SaveError::NotASave(_))));
+    file.data["itemComponents"] = json!([{}]);
+    let temp = dir.path().join("slot.sv.tmp");
+    fs::write(&temp, b"another writer").unwrap();
+    assert!(file.write().is_err());
+    assert_eq!(fs::read(temp).unwrap(), b"another writer");
+    assert_eq!(fs::read(path).unwrap(), bytes);
+    assert_eq!(file.disk_bytes, bytes);
+}
+
+#[test]
+fn unrelated_files_in_a_backup_folder_are_not_cleanup_candidates() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("run_2026-02-13_part_2.sv");
+    fs::write(&path, b"original").unwrap();
+    let backup = create_backup(&path).unwrap();
+    assert_eq!(backup_source(&backup).unwrap(), path);
+    for name in [
+        "notes.txt",
+        "a_2026-02-13_extra.sv",
+        "b_2026-23-32_18-30-02.sv",
+    ] {
+        let extra = backup_dir(&path).join(name);
+        fs::write(&extra, b"unrelated").unwrap();
+        assert_eq!(backup_source(&extra), None);
+        assert!(delete_backup(&extra).is_err());
+        assert!(extra.exists());
+    }
+    assert_eq!(list_backups(&path).len(), 1);
+}
+
+#[test]
 fn new_game_generation_does_not_fabricate_game_defaults() {
     assert!(!can_create_new_game());
     assert!(try_new_game_data().is_err());
@@ -56,9 +222,38 @@ fn write_backs_up_externally_modified_file() {
     save.data["runTime"] = json!(1.0);
     assert_eq!(save.write().unwrap(), None);
     fs::write(&path, encode(&sample(), SaveFormat::Gzip)).unwrap();
-    assert!(save.write().unwrap().unwrap().exists());
+    let SaveError::Conflict(Some(reviewed)) = save.write().unwrap_err() else {
+        panic!("missed conflict")
+    };
+    assert_eq!(fs::read(&path).unwrap(), reviewed);
+    fs::write(&path, b"changed again").unwrap();
+    assert!(matches!(
+        save.replace_reviewed(Some(&reviewed)),
+        Err(SaveError::Conflict(_))
+    ));
+    assert_eq!(fs::read(&path).unwrap(), b"changed again");
+    let backup = save
+        .replace_reviewed(Some(b"changed again"))
+        .unwrap()
+        .unwrap();
+    assert_eq!(fs::read(backup).unwrap(), b"changed again");
     assert_eq!(SaveFile::load(&path).unwrap().data["runTime"], json!(1.0));
     assert_eq!(list_backups(&path).len(), 2);
+}
+
+#[test]
+fn backups_can_only_be_edited_as_an_independent_copy() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join(new_slot_name());
+    let bytes = encode(&sample(), SaveFormat::Gzip);
+    fs::write(&path, &bytes).unwrap();
+    let backup = create_backup(&path).unwrap();
+    let mut file = SaveFile::load(&backup).unwrap();
+    file.data["runTime"] = json!(44);
+    assert!(matches!(file.write(), Err(SaveError::ProtectedBackup)));
+    file.write_as(&dir.path().join(new_slot_name()), SaveFormat::Gzip)
+        .unwrap();
+    assert_eq!(fs::read(backup).unwrap(), bytes);
 }
 
 #[test]
@@ -119,6 +314,9 @@ fn restore_rejects_bad_or_non_backup_files_without_touching_target() {
     let bad = create_backup(&path).unwrap();
     fs::write(&bad, b"not a save").unwrap();
 
+    let unrelated = backup_dir(&path).join("unrelated.sv");
+    fs::write(&unrelated, &current).unwrap();
+    assert!(restore_backup(&unrelated, &path).is_err());
     assert!(restore_backup(&other, &path).is_err());
     assert!(restore_backup(&bad, &path).is_err());
     assert_eq!(fs::read(&path).unwrap(), current);

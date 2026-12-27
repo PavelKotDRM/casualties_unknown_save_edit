@@ -137,6 +137,22 @@ pub struct LanguageFile {
     pub path: PathBuf,
 }
 
+/// Match a configured language across renames such as ru-RU.json → RU.json.
+/// Prefer the exact locale over a different regional variant.
+pub fn find_language<'a>(files: &'a [LanguageFile], code: &str) -> Option<&'a LanguageFile> {
+    fn primary(code: &str) -> &str {
+        code.split(['-', '_']).next().unwrap_or(code)
+    }
+    files
+        .iter()
+        .find(|f| f.code.eq_ignore_ascii_case(code))
+        .or_else(|| {
+            files
+                .iter()
+                .find(|f| primary(&f.code).eq_ignore_ascii_case(primary(code)))
+        })
+}
+
 /// Lists available language files of a game installation.
 pub fn list_languages(game_dir: &Path) -> Vec<LanguageFile> {
     let Ok(entries) = fs::read_dir(game_dir.join(DATA_DIR).join("Lang")) else {
@@ -193,6 +209,18 @@ fn game_dir_from_player_log(save_dir: &Path) -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn game_language_survives_regional_filename_changes() {
+        let files = ["EN", "RU", "ru-RU"].map(|code| LanguageFile {
+            code: code.into(),
+            path: format!("{code}.json").into(),
+        });
+        assert_eq!(find_language(&files, "RU-ru").unwrap().code, "ru-RU");
+        assert_eq!(find_language(&files[..2], "ru-RU").unwrap().code, "RU");
+        assert_eq!(find_language(&files[2..], "RU").unwrap().code, "ru-RU");
+        assert!(find_language(&files, "fr").is_none());
+    }
 
     #[test]
     fn reads_language_tables() {

@@ -42,7 +42,7 @@ pub fn show(
     .map(|shown| shown.response.rect)
 }
 
-/// Short game version label for status lines, e.g. `Game v1.0.2`, with a
+/// Short game version label for status lines, e.g. `Game v1.1.0`, with a
 /// warning colour when the editor was made for another version.
 pub fn game_version_label(ui: &mut Ui, names: Names, game: Option<&GameInfo>) {
     let Some(game) = game else {
@@ -66,7 +66,7 @@ pub fn game_version_label(ui: &mut Ui, names: Names, game: Option<&GameInfo>) {
 fn compatibility_text(names: Names, game: &GameInfo) -> String {
     match game.compatibility() {
         Compatibility::Supported => names
-            .text("The editor's built-in data matches this game version.")
+            .text("The editor was tested with this game version.")
             .into_owned(),
         Compatibility::Different(version) => names
             .text("The editor was made for game version {supported}; version {installed} may add characters, endings or settings it does not know yet. Names, descriptions and item stats are still read from the installed game.")
@@ -116,7 +116,7 @@ fn editor_card(ui: &mut Ui, names: Names) {
         ui.add_space(4.0);
         ui.label(
             names
-                .text("Edits save.sv (gzip-compressed JSON). Unknown fields are preserved as-is.")
+                .text("Edits .sv save slots (gzip-compressed JSON). Unknown fields are preserved as-is.")
                 .to_string(),
         );
         ui.label(

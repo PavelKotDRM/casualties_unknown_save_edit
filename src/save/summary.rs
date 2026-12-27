@@ -6,6 +6,7 @@ use std::path::Path;
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct SaveSummary {
     pub character: Option<i64>,
+    pub character_id: Option<i64>,
     pub biome: Option<i64>,
     pub run_time: Option<f64>,
     pub traveled: Option<i64>,
@@ -30,6 +31,7 @@ impl SaveSummary {
             .unwrap_or_default();
         Self {
             character: data.get("character").and_then(Value::as_i64),
+            character_id: data.get("cId").and_then(Value::as_i64),
             biome: data.get("biome").and_then(Value::as_i64),
             run_time: data.get("runTime").and_then(Value::as_f64),
             traveled: data.get("totalTraveled").and_then(Value::as_i64),

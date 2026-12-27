@@ -72,7 +72,7 @@ pub(super) fn limbs(names: Names) -> Vec<Entry> {
         .chain(
             schema::LIMB_FIELDS
                 .iter()
-                .map(|field| field_entry(names, field, "Limb")),
+                .map(|field| field_entry(names, &field, "Limb")),
         )
         .collect()
 }
